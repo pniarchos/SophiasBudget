@@ -128,11 +128,26 @@
   .row-input:focus { outline: none; border-color: var(--gold); }
   .row-computed { font-size: 16px; font-weight: bold; color: var(--muted); min-width: 90px; text-align: right; }
 
-  /* ── Variable input rows (replaced sliders) ── */
+  /* ── Drawdown rows (variable categories) ── */
+  .dd-row { padding: 13px 18px; border-bottom: 1px solid var(--border); }
+  .dd-row:last-child { border-bottom: none; }
+  .dd-label { font-size: 15px; color: var(--text); margin-bottom: 8px; line-height: 1.3; }
+  .dd-label-sub { font-size: 12px; color: var(--muted); display: block; margin-top: 2px; }
+  .dd-controls { display: flex; align-items: center; gap: 8px; }
+  .dd-remaining { font-size: 17px; font-weight: bold; min-width: 80px; text-align: right; transition: color 0.3s; }
+  .dd-remaining.ok { color: var(--success); }
+  .dd-remaining.warn { color: var(--warning); }
+  .dd-remaining.over { color: var(--danger); }
+  .dd-divider { font-size: 18px; color: var(--border); flex-shrink: 0; }
+  .dd-entry { width: 80px; font-size: 16px; font-family: Georgia, serif; text-align: right; padding: 7px 8px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); -webkit-appearance: none; }
+  .dd-entry:focus { outline: none; border-color: var(--gold); }
+  .dd-add-btn { background: var(--navy); color: white; border: none; border-radius: var(--radius-sm); padding: 8px 12px; font-size: 14px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .dd-spent { font-size: 13px; color: var(--muted); min-width: 68px; text-align: right; flex-shrink: 0; }
+
+  /* Simple var-row for savings buffer (no drawdown needed) */
   .var-row { display: flex; align-items: center; padding: 13px 18px; border-bottom: 1px solid var(--border); gap: 12px; }
   .var-row:last-child { border-bottom: none; }
   .var-label { flex: 1; font-size: 15px; color: var(--text); line-height: 1.3; }
-  .var-label-sub { font-size: 12px; color: var(--muted); display: block; margin-top: 2px; }
   .var-input { width: 90px; font-size: 17px; font-family: Georgia, serif; text-align: right; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); -webkit-appearance: none; }
   .var-input:focus { outline: none; border-color: var(--gold); }
   .note-row { padding: 10px 18px 2px; font-size: 13px; color: var(--muted); font-style: italic; }
@@ -303,6 +318,26 @@
      BUDGET TAB
 ══════════════════════════════════════════════ -->
 <div class="tab-page active" id="page-budget">
+<!-- Hidden cumulative totals for all drawdown categories -->
+<div style="display:none">
+  <input type="number" id="s-therapy2" value="0">
+  <input type="number" id="s-groceries" value="0">
+  <input type="number" id="s-gas" value="0">
+  <input type="number" id="s-exercise" value="0">
+  <input type="number" id="s-misc" value="0">
+  <input type="number" id="s-ch-mamma" value="0">
+  <input type="number" id="s-ch-church" value="0">
+  <input type="number" id="s-ch-iocc" value="0">
+  <input type="number" id="s-ch-philoptochos" value="0">
+  <input type="number" id="s-ch-other" value="0">
+  <input type="number" id="s-dining" value="0">
+  <input type="number" id="s-travel" value="0">
+  <input type="number" id="s-clothing" value="0">
+  <input type="number" id="s-gifts" value="0">
+  <input type="number" id="s-entertainment" value="0">
+  <input type="number" id="s-home" value="0">
+  <input type="number" id="s-occ-misc" value="0">
+</div>
 
   <!-- Rollover -->
   <div class="rollover-bar" id="rollover-bar">
@@ -351,7 +386,7 @@
     <div class="section-body" id="body-fixed">
       <div class="row"><span class="row-label">Rent, fees & water</span><input class="row-input" type="number" id="f-rent" value="3860" min="0" oninput="save();update()"></div>
       <div class="row"><span class="row-label">Therapist (base)</span><input class="row-input" type="number" id="f-therapy" value="500" min="0" oninput="save();update()"></div>
-      <div class="row"><span class="row-label">Church Stewardship<span class="row-sublabel">10% of annual income ÷ 12</span></span><span class="row-computed" id="f-stewardship-disp">—</span></div>
+      <div class="row"><span class="row-label">Church Stewardship<span class="row-sublabel">4% of monthly income</span></span><span class="row-computed" id="f-stewardship-disp">—</span></div>
       <div class="row"><span class="row-label">State Farm insurance</span><input class="row-input" type="number" id="f-insurance" value="160" min="0" oninput="save();update()"></div>
       <div class="row"><span class="row-label">Cleaner</span><input class="row-input" type="number" id="f-cleaner" value="80" min="0" oninput="save();update()"></div>
       <div class="row"><span class="row-label">National Grid (gas)</span><input class="row-input" type="number" id="f-natgrid" value="80" min="0" oninput="save();update()"></div>
@@ -371,10 +406,11 @@
       <div style="display:flex;align-items:center;gap:8px"><span class="section-total" id="t-variable"></span><span class="section-chevron" id="chev-variable">▾</span></div>
     </div>
     <div class="section-body" id="body-variable">
-      <div class="var-row"><span class="var-label">Extra therapy sessions</span><input class="var-input" type="number" id="s-therapy2" value="250" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Groceries</span><input class="var-input" type="number" id="s-groceries" value="260" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Gas & tolls</span><input class="var-input" type="number" id="s-gas" value="200" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Exercise</span><input class="var-input" type="number" id="s-exercise" value="30" min="0" oninput="save();update()"></div>
+      <div class="dd-row"><div class="dd-label">Extra therapy sessions</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-therapy2">$125</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-therapy2" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('therapy2')">+Add</button><span class="dd-spent" id="spent-therapy2">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Groceries</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-groceries">$275</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-groceries" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('groceries')">+Add</button><span class="dd-spent" id="spent-groceries">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Gas & tolls</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gas">$200</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gas" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gas')">+Add</button><span class="dd-spent" id="spent-gas">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Exercise</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-exercise">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-exercise" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('exercise')">+Add</button><span class="dd-spent" id="spent-exercise">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Miscellaneous</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-misc">$30</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('misc')">+Add</button><span class="dd-spent" id="spent-misc">$0 spent</span></div></div>
     </div>
   </div>
 
@@ -385,10 +421,11 @@
       <div style="display:flex;align-items:center;gap:8px"><span class="section-total" id="t-charity"></span><span class="section-chevron" id="chev-charity">▾</span></div>
     </div>
     <div class="section-body" id="body-charity">
-      <div class="var-row"><span class="var-label">Mamma's House</span><input class="var-input" type="number" id="s-ch-mamma" value="0" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Church (candles, baskets)</span><input class="var-input" type="number" id="s-ch-church" value="0" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Int'l Orthodox Christian Charities</span><input class="var-input" type="number" id="s-ch-iocc" value="0" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Other</span><input class="var-input" type="number" id="s-ch-other" value="0" min="0" oninput="save();update()"></div>
+      <div class="dd-row"><div class="dd-label">Mamma's House</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-mamma">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-mamma" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-mamma')">+Add</button><span class="dd-spent" id="spent-ch-mamma">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Church (candles, baskets)</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-church">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-church" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-church')">+Add</button><span class="dd-spent" id="spent-ch-church">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Int'l Orthodox Christian Charities</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-iocc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-iocc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-iocc')">+Add</button><span class="dd-spent" id="spent-ch-iocc">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Philoptochos</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-philoptochos">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-philoptochos" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-philoptochos')">+Add</button><span class="dd-spent" id="spent-ch-philoptochos">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Other</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-other">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-other" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-other')">+Add</button><span class="dd-spent" id="spent-ch-other">$0 spent</span></div></div>
     </div>
   </div>
 
@@ -400,12 +437,13 @@
     </div>
     <div class="section-body" id="body-optional">
       <div class="note-row" style="padding-bottom:10px;">Enter what you actually spent this month</div>
-      <div class="var-row"><span class="var-label">Dining out</span><input class="var-input" type="number" id="s-dining" value="0" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Travel (local & short trips)<span class="var-label-sub">Day trips, gas, buses, nearby hotels</span></span><input class="var-input" type="number" id="s-travel" value="0" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Clothing</span><input class="var-input" type="number" id="s-clothing" value="0" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Gifts</span><input class="var-input" type="number" id="s-gifts" value="0" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Entertainment</span><input class="var-input" type="number" id="s-entertainment" value="0" min="0" oninput="save();update()"></div>
-      <div class="var-row"><span class="var-label">Home furnishings</span><input class="var-input" type="number" id="s-home" value="0" min="0" oninput="save();update()"></div>
+      <div class="dd-row"><div class="dd-label">Dining out</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-dining">$250</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-dining" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('dining')">+Add</button><span class="dd-spent" id="spent-dining">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Short Trips<span class="dd-label-sub">Day trips, local gas & tolls, buses, nearby hotels</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-travel">$80</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-travel" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('travel')">+Add</button><span class="dd-spent" id="spent-travel">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Clothing</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-clothing">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-clothing" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('clothing')">+Add</button><span class="dd-spent" id="spent-clothing">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Gifts</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gifts">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gifts" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gifts')">+Add</button><span class="dd-spent" id="spent-gifts">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Entertainment</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-entertainment">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-entertainment" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('entertainment')">+Add</button><span class="dd-spent" id="spent-entertainment">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Home furnishings</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-home">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-home" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('home')">+Add</button><span class="dd-spent" id="spent-home">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Occasional Miscellaneous<span class="dd-label-sub">One-off expenses that don't fit elsewhere</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-occ-misc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-occ-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('occ-misc')">+Add</button><span class="dd-spent" id="spent-occ-misc">$0 spent</span></div></div>
     </div>
   </div>
 
@@ -416,7 +454,7 @@
       <div style="display:flex;align-items:center;gap:8px"><span class="section-total" id="t-savings"></span><span class="section-chevron" id="chev-savings">▾</span></div>
     </div>
     <div class="section-body" id="body-savings">
-      <div class="note-row" style="padding-bottom:10px;">Set aside monthly for doctor, dentist, car repairs, Philoptochos ($50/yr), etc. Minimum $100.</div>
+      <div class="note-row" style="padding-bottom:10px;">This buffer is designed to help protect against accidentally spending over your budget. It can be further increased if desired to generate additional monthly savings that roll over to the next month.</div>
       <div class="var-row">
         <span class="var-label">Monthly buffer</span>
         <input class="var-input" type="number" id="s-buffer" value="100" min="0" oninput="checkBuffer();save();update()">
@@ -541,7 +579,7 @@
   <div class="modal">
     <div class="modal-handle"></div>
     <div class="modal-title">Start a New Month?</div>
-    <div class="modal-sub">This will save this month to your history and update the running balance. Variable sliders will reset to their usual monthly amounts. Optional sliders reset to zero. Savings buffer resets to $100.</div>
+    <div class="modal-sub">This will save this month to your history and update the running balance. Variable expenses will reset to their usual monthly amounts. Optional expenses reset to zero. Savings buffer resets to $100.</div>
     <button class="modal-btn danger" onclick="doReset()">Yes, Save & Start New Month</button>
     <button class="modal-btn secondary" onclick="closeReset()">Cancel</button>
   </div>
@@ -604,7 +642,7 @@
       <div class="settings-group-title">History & Data</div>
       <div class="settings-row" onclick="settingsUndoReset()">
         <span class="settings-row-icon">↩️</span>
-        <div class="settings-row-text"><div class="settings-row-label">Undo last month reset</div><div class="settings-row-sub">Restores the previous month's sliders and removes the last history entry</div></div>
+        <div class="settings-row-text"><div class="settings-row-label">Undo last month reset</div><div class="settings-row-sub">Restores the previous month's entered amounts and removes the last history entry</div></div>
         <span class="settings-row-arrow">›</span>
       </div>
       <div class="settings-row" onclick="openSettingsDeleteHistory()">
@@ -633,7 +671,7 @@
       <div class="settings-group-title">Defaults & Limits</div>
       <div class="settings-row" onclick="openSettingsVarDefaults()">
         <span class="settings-row-icon">🔢</span>
-        <div class="settings-row-text"><div class="settings-row-label">Edit variable slider defaults</div><div class="settings-row-sub">Change the amounts sliders reset to each month</div></div>
+        <div class="settings-row-text"><div class="settings-row-label">Edit monthly default amounts</div><div class="settings-row-sub">Change the amounts each category resets to at the start of a new month</div></div>
         <span class="settings-row-arrow">›</span>
       </div>
       <div class="settings-row" onclick="openSettingsIncomeDefaults()">
@@ -694,8 +732,8 @@
 <div class="modal-overlay" id="s-vardefaults-modal">
   <div class="modal">
     <div class="modal-handle"></div>
-    <div class="modal-title">Variable Slider Defaults</div>
-    <div class="modal-sub">These are the amounts sliders reset to at the start of each new month.</div>
+    <div class="modal-title">Edit Reset Defaults</div>
+    <div class="modal-sub">These amounts are restored to each category when you start a new month. Set to 0 for categories with no monthly budget.</div>
     <label class="modal-label">Extra therapy sessions ($)</label>
     <input class="sfield" type="number" id="sd-therapy2" min="0">
     <label class="modal-label">Groceries ($)</label>
@@ -704,6 +742,34 @@
     <input class="sfield" type="number" id="sd-gas" min="0">
     <label class="modal-label">Exercise ($)</label>
     <input class="sfield" type="number" id="sd-exercise" min="0">
+    <label class="modal-label">Miscellaneous ($)</label>
+    <input class="sfield" type="number" id="sd-misc" min="0">
+    <label class="modal-label" style="margin-top:4px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:0.05em;">Charitable Donations</label>
+    <label class="modal-label">Mamma's House ($)</label>
+    <input class="sfield" type="number" id="sd-ch-mamma" min="0">
+    <label class="modal-label">Church (candles, baskets) ($)</label>
+    <input class="sfield" type="number" id="sd-ch-church" min="0">
+    <label class="modal-label">IOCC ($)</label>
+    <input class="sfield" type="number" id="sd-ch-iocc" min="0">
+    <label class="modal-label">Philoptochos ($)</label>
+    <input class="sfield" type="number" id="sd-ch-philoptochos" min="0">
+    <label class="modal-label">Other ($)</label>
+    <input class="sfield" type="number" id="sd-ch-other" min="0">
+    <label class="modal-label" style="margin-top:4px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:0.05em;">Optional & Occasional</label>
+    <label class="modal-label">Dining out ($)</label>
+    <input class="sfield" type="number" id="sd-dining" min="0">
+    <label class="modal-label">Short trips ($)</label>
+    <input class="sfield" type="number" id="sd-travel" min="0">
+    <label class="modal-label">Clothing ($)</label>
+    <input class="sfield" type="number" id="sd-clothing" min="0">
+    <label class="modal-label">Gifts ($)</label>
+    <input class="sfield" type="number" id="sd-gifts" min="0">
+    <label class="modal-label">Entertainment ($)</label>
+    <input class="sfield" type="number" id="sd-entertainment" min="0">
+    <label class="modal-label">Home furnishings ($)</label>
+    <input class="sfield" type="number" id="sd-home" min="0">
+    <label class="modal-label">Occasional miscellaneous ($)</label>
+    <input class="sfield" type="number" id="sd-occ-misc" min="0">
     <button class="modal-btn primary" onclick="saveVarDefaults()">Save Defaults</button>
     <button class="modal-btn secondary" onclick="closeSubSettings('s-vardefaults-modal')">Cancel</button>
   </div>
@@ -831,13 +897,13 @@
     <div style="font-size:15px;color:var(--text);line-height:1.75;padding-bottom:8px;">
       <p style="margin-bottom:12px;"><strong>Every month, here's all you need to do:</strong></p>
       <p style="margin-bottom:10px;">1. <strong>Check the top bar.</strong> It shows your income, what you've spent, and what's left over. The colored bar fills up as you spend — green is good, red means be careful.</p>
-      <p style="margin-bottom:10px;">2. <strong>Update your sliders</strong> as you spend money during the month. Drag the slider to match what you actually spent on groceries, gas, dining out, and so on.</p>
+      <p style="margin-bottom:10px;">2. <strong>Update your amounts</strong> as you spend money during the month. Tap the +Add button next to each category and enter what you spent on groceries, gas, dining out, and so on.</p>
       <p style="margin-bottom:10px;">3. <strong>Scan receipts</strong> with the Scan button. Take a photo and the app will suggest which category to add the amount to.</p>
-      <p style="margin-bottom:10px;">4. <strong>At the end of the month,</strong> tap the big red "Start New Month" button. This saves the month and resets the sliders for next month.</p>
+      <p style="margin-bottom:10px;">4. <strong>At the end of the month,</strong> tap the big red "Start New Month" button. This saves the month and resets all amounts for next month.</p>
       <p style="margin-bottom:10px;">5. <strong>For big trips,</strong> use the Large Goals section to track how much of your $7,500 annual travel budget you've used.</p>
       <p style="margin-bottom:10px;">6. <strong>If something looks wrong</strong> or confusing, call the person listed under Emergency Contact in Settings.</p>
     </div>
-    <button class="modal-btn secondary" onclick="closeSubSettings('s-help-modal')">Close</button>
+    <button class="modal-btn secondary" onclick="closeSettingsHelp()">Close</button>
   </div>
 </div>
 
@@ -849,32 +915,81 @@ var FUNDS_KEY = 'sophias_funds_v1';
 var ROLLOVER_KEY = 'sophias_rollover_v1';
 var pendingUpdates = [];
 
-// Variable defaults — reset to these on new month
-var VAR_DEFAULTS = { 'therapy2': 250, 'groceries': 260, 'gas': 200, 'exercise': 30 };
+// Variable defaults — reset to these on new month (editable in Settings)
+var VAR_DEFAULTS = {
+  'therapy2': 125, 'groceries': 275, 'gas': 200, 'exercise': 100, 'misc': 30,
+  'ch-mamma': 0, 'ch-church': 100, 'ch-iocc': 0, 'ch-philoptochos': 0, 'ch-other': 0,
+  'dining': 250, 'travel': 80, 'clothing': 50, 'gifts': 50, 'entertainment': 100, 'home': 0, 'occ-misc': 0
+};
 
 var fixedIds = ['f-rent','f-therapy','f-insurance','f-cleaner','f-natgrid','f-phone','f-electric','f-cable','f-aetna','f-msi','f-aaa'];
 var incomeIds = ['i-trust','i-ss','i-house','i-chanting'];
-var variableSliders = ['therapy2','groceries','gas','exercise'];
-var charitySliders = ['ch-mamma','ch-church','ch-iocc','ch-other'];
-var optionalSliders = ['dining','travel','clothing','gifts','entertainment','home'];
+var variableSliders = ['therapy2','groceries','gas','exercise','misc'];
+var charitySliders = ['ch-mamma','ch-church','ch-iocc','ch-philoptochos','ch-other'];
+var optionalSliders = ['dining','travel','clothing','gifts','entertainment','home','occ-misc'];
 var allSliders = variableSliders.concat(charitySliders).concat(optionalSliders).concat(['buffer']);
 
 var categoryMap = {
   'therapy2':'Extra therapy','groceries':'Groceries','gas':'Gas & tolls',
-  'exercise':'Exercise','ch-mamma':"Mamma's House",'ch-church':'Church (candles, baskets)',
-  'ch-iocc':'IOCC','ch-other':'Other donation',
-  'dining':'Dining out','travel':'Local travel','clothing':'Clothing','gifts':'Gifts',
-  'entertainment':'Entertainment','home':'Home furnishings'
+  'exercise':'Exercise','misc':'Miscellaneous','ch-mamma':"Mamma's House",'ch-church':'Church (candles, baskets)',
+  'ch-iocc':'IOCC','ch-philoptochos':'Philoptochos','ch-other':'Other donation',
+  'dining':'Dining out','travel':'Short trips','clothing':'Clothing','gifts':'Gifts',
+  'entertainment':'Entertainment','home':'Home furnishings','occ-misc':'Occasional misc'
 };
 
 var monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-var catColors = { 'therapy2':'#7C3030','groceries':'#B8975A','gas':'#4A5C3A','exercise':'#2E7D52','ch-mamma':'#6B4FA0','ch-church':'#1B2A4A','ch-iocc':'#3A6B8A','ch-other':'#7080A0','dining':'#C0784A','travel':'#2A6B8A','clothing':'#8A5A7A','gifts':'#5A7A5A','entertainment':'#7A7A3A','home':'#5A5A8A' };
+var catColors = { 'therapy2':'#7C3030','groceries':'#B8975A','gas':'#4A5C3A','exercise':'#2E7D52','misc':'#7A6A5A','ch-mamma':'#6B4FA0','ch-church':'#1B2A4A','ch-iocc':'#3A6B8A','ch-philoptochos':'#5A3A8A','ch-other':'#7080A0','dining':'#C0784A','travel':'#2A6B8A','clothing':'#8A5A7A','gifts':'#5A7A5A','entertainment':'#7A7A3A','home':'#5A5A8A','occ-misc':'#8A7A6A' };
 
 // ── Utilities ─────────────────────────────────────────────────────────
 function fmt(n) { return '$' + Math.round(Math.abs(n)).toLocaleString(); }
 function fmtSigned(n) { return (n < 0 ? '-$' : '$') + Math.round(Math.abs(n)).toLocaleString(); }
 
-function syncS(id) { /* no-op — values now live in input fields directly */ }
+function syncS(id) { /* no-op — values now live in s- fields directly */ }
+
+// ── Drawdown helpers ──────────────────────────────────────────────────
+function drawdownColor(spent, budget) {
+  if (budget <= 0) return spent > 0 ? 'over' : 'ok';
+  var pct = spent / budget;
+  if (pct >= 1) return 'over';
+  if (pct >= 0.75) return 'warn';
+  return 'ok';
+}
+
+function updateDrawdown(id) {
+  var spent = parseFloat(document.getElementById('s-'+id) ? document.getElementById('s-'+id).value : 0) || 0;
+  var budget = VAR_DEFAULTS[id] || 0;
+  var remVal = budget - spent;
+  var remEl = document.getElementById('rem-'+id);
+  var spentEl = document.getElementById('spent-'+id);
+  if (!remEl) return;
+  remEl.textContent = (remVal < 0 ? '-' : '') + fmt(remVal);
+  remEl.className = 'dd-remaining ' + drawdownColor(spent, budget);
+  if (spentEl) spentEl.textContent = fmt(spent) + ' spent';
+}
+
+function updateSectionTotal(elId, spent, budget) {
+  var el = document.getElementById(elId); if (!el) return;
+  el.textContent = fmt(spent);
+  if (budget > 0) {
+    var pct = spent / budget;
+    el.style.color = pct >= 1 ? 'var(--danger)' : pct >= 0.75 ? 'var(--warning)' : 'var(--success)';
+  } else {
+    el.style.color = spent > 0 ? 'var(--warning)' : 'var(--muted)';
+  }
+}
+
+function addExpense(id) {
+  var entryEl = document.getElementById('entry-'+id);
+  var amt = parseFloat(entryEl.value) || 0;
+  if (amt <= 0) { showToast('Enter an amount first'); return; }
+  var storeEl = document.getElementById('s-'+id);
+  if (storeEl) {
+    storeEl.value = Math.round(((parseFloat(storeEl.value)||0) + amt) * 100) / 100;
+  }
+  entryEl.value = '';
+  save(); update();
+  showToast('+' + fmt(amt) + ' added to ' + (categoryMap[id]||id));
+}
 
 function showToast(msg) {
   var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
@@ -971,15 +1086,18 @@ function saveFunds(arr) { try { localStorage.setItem(FUNDS_KEY, JSON.stringify(a
 // ── Main update ───────────────────────────────────────────────────────
 function update() {
   var income = incomeIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
-  var stewardship = Math.round(income * 0.10);
+  var stewardship = Math.round(income * 0.04);
   document.getElementById('f-stewardship-disp').textContent = fmt(stewardship);
 
   var fixedBase = fixedIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
   var fixed = fixedBase + stewardship;
-  var varEss = variableSliders.reduce(function(a,id){ return a+(parseInt(document.getElementById('s-'+id).value)||0); }, 0);
-  var charityTotal = charitySliders.reduce(function(a,id){ var el=document.getElementById('s-'+id); return a+(el?parseInt(el.value)||0:0); }, 0);
-  var optional = optionalSliders.reduce(function(a,id){ return a+(parseInt(document.getElementById('s-'+id).value)||0); }, 0);
-  var savings = parseInt(document.getElementById('s-buffer').value)||0;
+
+  // Read spent totals from s- fields (cumulative)
+  var allVarIds = variableSliders.concat(charitySliders).concat(optionalSliders);
+  var varEss = variableSliders.reduce(function(a,id){ return a+(parseFloat(document.getElementById('s-'+id).value)||0); }, 0);
+  var charityTotal = charitySliders.reduce(function(a,id){ var el=document.getElementById('s-'+id); return a+(el?parseFloat(el.value)||0:0); }, 0);
+  var optional = optionalSliders.reduce(function(a,id){ return a+(parseFloat(document.getElementById('s-'+id).value)||0); }, 0);
+  var savings = parseFloat(document.getElementById('s-buffer').value)||0;
   var total = fixed + varEss + charityTotal + optional + savings;
   var remaining = income - total;
   var pct = income > 0 ? Math.min(Math.round(total/income*100),100) : 0;
@@ -992,10 +1110,15 @@ function update() {
 
   document.getElementById('t-income').textContent = fmt(income);
   document.getElementById('t-fixed').textContent = fmt(fixed);
-  document.getElementById('t-variable').textContent = fmt(varEss);
-  document.getElementById('t-charity').textContent = fmt(charityTotal);
-  document.getElementById('t-optional').textContent = fmt(optional);
+
+  // Section totals with color
+  updateSectionTotal('t-variable', varEss, variableSliders.reduce(function(a,id){return a+(VAR_DEFAULTS[id]||0);},0));
+  updateSectionTotal('t-charity', charityTotal, 0);
+  updateSectionTotal('t-optional', optional, 0);
   document.getElementById('t-savings').textContent = fmt(savings);
+
+  // Update each drawdown row
+  allVarIds.forEach(function(id){ updateDrawdown(id); });
 
   var bar = document.getElementById('spend-bar');
   bar.style.width = pct + '%'; bar.style.background = barColor(pct);
@@ -1095,41 +1218,45 @@ function closeReset() { document.getElementById('reset-modal').classList.remove(
 function doReset() {
   var now = new Date();
   var income = incomeIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
-  var stewardship = Math.round(income*0.10);
+  var stewardship = Math.round(income * 0.04);
   var fixedBase = fixedIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
-  var fixed = fixedBase+stewardship;
-  var varEss = variableSliders.reduce(function(a,id){ return a+(parseInt(document.getElementById('s-'+id).value)||0); }, 0);
-  var charityTotal = charitySliders.reduce(function(a,id){ var el=document.getElementById('s-'+id); return a+(el?parseInt(el.value)||0:0); }, 0);
-  var optional = optionalSliders.reduce(function(a,id){ return a+(parseInt(document.getElementById('s-'+id).value)||0); }, 0);
-  var savings = parseInt(document.getElementById('s-buffer').value)||0;
-  var total = fixed+varEss+charityTotal+optional+savings;
-  var remaining = income-total;
+  var fixed = fixedBase + stewardship;
+  var varEss = variableSliders.reduce(function(a,id){ return a+(parseFloat(document.getElementById('s-'+id).value)||0); }, 0);
+  var charityTotal = charitySliders.reduce(function(a,id){ var el=document.getElementById('s-'+id); return a+(el?parseFloat(el.value)||0:0); }, 0);
+  var optional = optionalSliders.reduce(function(a,id){ return a+(parseFloat(document.getElementById('s-'+id).value)||0); }, 0);
+  var savings = parseFloat(document.getElementById('s-buffer').value)||0;
+  var total = fixed + varEss + charityTotal + optional + savings;
+  var remaining = income - total;
 
-  // Rollover: only deplete if overspent
-  var overspend = Math.max(0, total-income);
-  setRollover(getRollover() - overspend + Math.max(0, remaining));
+  var overspend = Math.max(0, total - income);
+  var newRollover = getRollover() - overspend + Math.max(0, remaining);
+  setRollover(newRollover);
 
-  // Save snapshot with per-category detail for dashboard
   var catDetail = {};
   variableSliders.concat(charitySliders).concat(optionalSliders).forEach(function(id){
-    var el=document.getElementById('s-'+id); catDetail[id]=el?parseInt(el.value)||0:0;
+    var el=document.getElementById('s-'+id); catDetail[id]=el?parseFloat(el.value)||0:0;
   });
 
   var snapshot = { label:monthNames[now.getMonth()]+' '+now.getFullYear(), income:income, fixed:fixed, variable:varEss, charity:charityTotal, optional:optional, savings:savings, total:total, remaining:remaining, cats:catDetail };
   var history = getHistory(); history.unshift(snapshot); if(history.length>24) history=history.slice(0,24); saveHistory(history);
 
-  // Reset variable sliders to defaults
-  variableSliders.forEach(function(id){
-    var el=document.getElementById('s-'+id); if(el){ el.value=VAR_DEFAULTS[id]||0; syncS(id); }
+  variableSliders.concat(charitySliders).concat(optionalSliders).forEach(function(id){
+    var el=document.getElementById('s-'+id); if(el){ el.value=0; }
   });
-  // Reset charity and optional to 0
-  charitySliders.concat(optionalSliders).forEach(function(id){
-    var el=document.getElementById('s-'+id); if(el){ el.value=0; syncS(id); }
-  });
-  document.getElementById('s-buffer').value=100; syncS('buffer');
+  document.getElementById('s-buffer').value=100;
 
   save(); update(); closeReset();
-  showToast('✓ '+snapshot.label+' saved. '+(remaining>=0?fmt(remaining)+' added to balance.':fmt(overspend)+' deducted.'));
+
+  // Rollover message
+  var msg = '✓ '+snapshot.label+' saved. ';
+  if (newRollover < 0) {
+    msg = '✓ '+snapshot.label+' saved. ⚠️ You are starting with a deficit of '+fmt(Math.abs(newRollover))+'. Focus on keeping spending below income this month to catch up.';
+  } else if (remaining > 0) {
+    msg = '✓ '+snapshot.label+' saved. '+fmt(remaining)+' added to your balance — you\'re ahead going into next month.';
+  } else {
+    msg = '✓ '+snapshot.label+' saved. Balance unchanged.';
+  }
+  showToast(msg);
 }
 
 // ── History modal ─────────────────────────────────────────────────────
@@ -1416,7 +1543,7 @@ function openSubSettings(id) { document.getElementById(id).classList.add('open')
 function settingsUndoReset() {
   var history = getHistory();
   if (!history.length) { showToast('No history to undo'); return; }
-  if (!confirm('Remove the last saved month ('+history[0].label+') and restore those slider values?')) return;
+  if (!confirm('Remove the last saved month ('+history[0].label+') and restore those entered amounts?')) return;
   var last = history[0];
   // Restore variable sliders if cats data available
   if (last.cats) {
@@ -1429,7 +1556,7 @@ function settingsUndoReset() {
   setRollover(getRollover() + overspend - leftover);
   history.shift(); saveHistory(history);
   save(); update(); closeSettings();
-  showToast('✓ '+last.label+' removed. Sliders restored.');
+  showToast('✓ '+last.label+' removed. Amounts restored.');
 }
 
 // Delete specific history entry
@@ -1489,7 +1616,8 @@ function downloadCSV() {
   var history = getHistory();
   if (!history.length) { showToast('No history to export yet'); return; }
 
-  var headers = ['Month','Income','Fixed Expenses','Variable Essentials','Charitable Donations','Optional & Occasional','Savings Buffer','Total Spent','Left Over','Running Balance','Memo'];
+  var allCatIds = variableSliders.concat(charitySliders).concat(optionalSliders);
+  var headers = ['Month','Income','Fixed Expenses','Variable Essentials','Charitable Donations','Optional & Occasional','Savings Buffer','Total Spent','Left Over','Running Balance','Memo'].concat(allCatIds.map(function(id){ return categoryMap[id]||id; }));
   var rows = [headers];
 
   // Build running balance column by replaying forward from oldest to newest
@@ -1499,9 +1627,7 @@ function downloadCSV() {
   // We replay from oldest: each month either added leftover or subtracted overspend
   // Simpler: just note current rollover on each row as snapshot
   historyAsc.forEach(function(m) {
-    var overspend = Math.max(0, m.total - m.income);
-    var leftover = Math.max(0, m.remaining);
-    rows.push([
+    var baseRow = [
       m.label,
       Math.round(m.income),
       Math.round(m.fixed),
@@ -1513,7 +1639,9 @@ function downloadCSV() {
       Math.round(m.remaining),
       '',
       (m.memo || '').replace(/,/g, ';')
-    ]);
+    ];
+    var catRow = allCatIds.map(function(id){ return m.cats ? Math.round(m.cats[id]||0) : ''; });
+    rows.push(baseRow.concat(catRow));
   });
 
   // Add current rollover on the last row
@@ -1550,19 +1678,29 @@ function openSettingsRollover() { openRolloverEdit(); }
 
 // Var defaults
 function openSettingsVarDefaults() {
-  document.getElementById('sd-therapy2').value = VAR_DEFAULTS['therapy2'];
-  document.getElementById('sd-groceries').value = VAR_DEFAULTS['groceries'];
-  document.getElementById('sd-gas').value = VAR_DEFAULTS['gas'];
-  document.getElementById('sd-exercise').value = VAR_DEFAULTS['exercise'];
+  var allIds = variableSliders.concat(charitySliders).concat(optionalSliders);
+  allIds.forEach(function(id){
+    var el = document.getElementById('sd-'+id);
+    if (el) el.value = VAR_DEFAULTS[id] || 0;
+  });
   openSubSettings('s-vardefaults-modal');
 }
 function saveVarDefaults() {
-  VAR_DEFAULTS['therapy2'] = parseFloat(document.getElementById('sd-therapy2').value)||0;
-  VAR_DEFAULTS['groceries'] = parseFloat(document.getElementById('sd-groceries').value)||0;
-  VAR_DEFAULTS['gas'] = parseFloat(document.getElementById('sd-gas').value)||0;
-  VAR_DEFAULTS['exercise'] = parseFloat(document.getElementById('sd-exercise').value)||0;
+  var allIds = variableSliders.concat(charitySliders).concat(optionalSliders);
+  allIds.forEach(function(id){
+    var el = document.getElementById('sd-'+id);
+    if (el) VAR_DEFAULTS[id] = parseFloat(el.value) || 0;
+  });
   try { localStorage.setItem('sophias_vardefaults_v1', JSON.stringify(VAR_DEFAULTS)); } catch(e){}
   closeSubSettings('s-vardefaults-modal'); showToast('Defaults saved');
+}
+
+// Help guide
+function openSettingsHelp() {
+  document.getElementById('s-help-modal').classList.add('open');
+}
+function closeSettingsHelp() {
+  document.getElementById('s-help-modal').classList.remove('open');
 }
 
 // Income defaults
@@ -1683,7 +1821,10 @@ function settingsClearAll() {
 
 // Load saved var defaults on startup
 function loadVarDefaults() {
-  try { var d=JSON.parse(localStorage.getItem('sophias_vardefaults_v1')||'{}'); if(d.therapy2) VAR_DEFAULTS['therapy2']=d.therapy2; if(d.groceries) VAR_DEFAULTS['groceries']=d.groceries; if(d.gas) VAR_DEFAULTS['gas']=d.gas; if(d.exercise) VAR_DEFAULTS['exercise']=d.exercise; } catch(e){}
+  try {
+    var d = JSON.parse(localStorage.getItem('sophias_vardefaults_v1')||'{}');
+    Object.keys(d).forEach(function(k){ if(VAR_DEFAULTS.hasOwnProperty(k)) VAR_DEFAULTS[k]=d[k]; });
+  } catch(e){}
 }
 
 // Patch updateTripBudget to use dynamic cap
