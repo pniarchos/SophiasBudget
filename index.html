@@ -143,6 +143,8 @@
   .dd-entry:focus { outline: none; border-color: var(--gold); }
   .dd-add-btn { background: var(--navy); color: white; border: none; border-radius: var(--radius-sm); padding: 8px 12px; font-size: 14px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
   .dd-spent { font-size: 13px; color: var(--muted); min-width: 68px; text-align: right; flex-shrink: 0; }
+  .dd-undo-btn { background: none; border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 7px 9px; font-size: 14px; color: var(--muted); cursor: pointer; flex-shrink: 0; line-height: 1; }
+  .dd-undo-btn:active { background: var(--border); }
 
   /* Simple var-row for savings buffer (no drawdown needed) */
   .var-row { display: flex; align-items: center; padding: 13px 18px; border-bottom: 1px solid var(--border); gap: 12px; }
@@ -325,6 +327,9 @@
   <input type="number" id="s-gas" value="0">
   <input type="number" id="s-exercise" value="0">
   <input type="number" id="s-misc" value="0">
+  <input type="number" id="s-medical" value="0">
+  <input type="number" id="s-dental" value="0">
+  <input type="number" id="s-opthal" value="0">
   <input type="number" id="s-ch-mamma" value="0">
   <input type="number" id="s-ch-church" value="0">
   <input type="number" id="s-ch-iocc" value="0">
@@ -406,11 +411,14 @@
       <div style="display:flex;align-items:center;gap:8px"><span class="section-total" id="t-variable"></span><span class="section-chevron" id="chev-variable">▾</span></div>
     </div>
     <div class="section-body" id="body-variable">
-      <div class="dd-row"><div class="dd-label">Extra therapy sessions</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-therapy2">$125</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-therapy2" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('therapy2')">+Add</button><span class="dd-spent" id="spent-therapy2">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Groceries</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-groceries">$275</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-groceries" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('groceries')">+Add</button><span class="dd-spent" id="spent-groceries">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Gas & tolls</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gas">$200</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gas" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gas')">+Add</button><span class="dd-spent" id="spent-gas">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Exercise</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-exercise">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-exercise" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('exercise')">+Add</button><span class="dd-spent" id="spent-exercise">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Miscellaneous</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-misc">$30</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('misc')">+Add</button><span class="dd-spent" id="spent-misc">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Extra therapy sessions</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-therapy2">$125</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-therapy2" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('therapy2')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('therapy2')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-therapy2">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Groceries</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-groceries">$275</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-groceries" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('groceries')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('groceries')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-groceries">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Gas & tolls</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gas">$200</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gas" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gas')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('gas')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-gas">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Exercise</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-exercise">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-exercise" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('exercise')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('exercise')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-exercise">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Miscellaneous</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-misc">$30</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('misc')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('misc')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-misc">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Medical</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-medical">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-medical" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('medical')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('medical')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-medical">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Dental</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-dental">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-dental" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('dental')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('dental')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-dental">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Ophthalmologist</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-opthal">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-opthal" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('opthal')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('opthal')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-opthal">$0 spent</span></div></div>
     </div>
   </div>
 
@@ -421,11 +429,11 @@
       <div style="display:flex;align-items:center;gap:8px"><span class="section-total" id="t-charity"></span><span class="section-chevron" id="chev-charity">▾</span></div>
     </div>
     <div class="section-body" id="body-charity">
-      <div class="dd-row"><div class="dd-label">Mamma's House</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-mamma">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-mamma" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-mamma')">+Add</button><span class="dd-spent" id="spent-ch-mamma">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Church (candles, baskets)</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-church">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-church" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-church')">+Add</button><span class="dd-spent" id="spent-ch-church">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Int'l Orthodox Christian Charities</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-iocc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-iocc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-iocc')">+Add</button><span class="dd-spent" id="spent-ch-iocc">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Philoptochos</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-philoptochos">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-philoptochos" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-philoptochos')">+Add</button><span class="dd-spent" id="spent-ch-philoptochos">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Other</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-other">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-other" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-other')">+Add</button><span class="dd-spent" id="spent-ch-other">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Mamma's House</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-mamma">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-mamma" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-mamma')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-mamma')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-mamma">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Church (candles, baskets)</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-church">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-church" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-church')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-church')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-church">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Int'l Orthodox Christian Charities</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-iocc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-iocc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-iocc')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-iocc')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-iocc">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Philoptochos</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-philoptochos">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-philoptochos" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-philoptochos')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-philoptochos')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-philoptochos">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Other</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-other">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-other" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-other')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-other')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-other">$0 spent</span></div></div>
     </div>
   </div>
 
@@ -437,13 +445,13 @@
     </div>
     <div class="section-body" id="body-optional">
       <div class="note-row" style="padding-bottom:10px;">Enter what you actually spent this month</div>
-      <div class="dd-row"><div class="dd-label">Dining out</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-dining">$250</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-dining" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('dining')">+Add</button><span class="dd-spent" id="spent-dining">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Short Trips<span class="dd-label-sub">Day trips, local gas & tolls, buses, nearby hotels</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-travel">$80</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-travel" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('travel')">+Add</button><span class="dd-spent" id="spent-travel">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Clothing</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-clothing">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-clothing" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('clothing')">+Add</button><span class="dd-spent" id="spent-clothing">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Gifts</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gifts">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gifts" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gifts')">+Add</button><span class="dd-spent" id="spent-gifts">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Entertainment</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-entertainment">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-entertainment" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('entertainment')">+Add</button><span class="dd-spent" id="spent-entertainment">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Home furnishings</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-home">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-home" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('home')">+Add</button><span class="dd-spent" id="spent-home">$0 spent</span></div></div>
-      <div class="dd-row"><div class="dd-label">Occasional Miscellaneous<span class="dd-label-sub">One-off expenses that don't fit elsewhere</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-occ-misc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-occ-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('occ-misc')">+Add</button><span class="dd-spent" id="spent-occ-misc">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Dining out</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-dining">$250</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-dining" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('dining')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('dining')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-dining">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Short Trips<span class="dd-label-sub">Day trips, local gas & tolls, buses, nearby hotels</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-travel">$80</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-travel" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('travel')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('travel')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-travel">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Clothing</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-clothing">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-clothing" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('clothing')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('clothing')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-clothing">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Gifts</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gifts">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gifts" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gifts')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('gifts')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-gifts">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Entertainment</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-entertainment">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-entertainment" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('entertainment')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('entertainment')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-entertainment">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Home furnishings</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-home">$20</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-home" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('home')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('home')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-home">$0 spent</span></div></div>
+      <div class="dd-row"><div class="dd-label">Occasional Miscellaneous<span class="dd-label-sub">One-off expenses that don't fit elsewhere</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-occ-misc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-occ-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('occ-misc')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('occ-misc')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-occ-misc">$0 spent</span></div></div>
     </div>
   </div>
 
@@ -601,6 +609,17 @@
   </div>
 </div>
 
+<!-- Reset category -->
+<div class="modal-overlay" id="s-resetcat-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Reset a Category</div>
+    <div class="modal-sub">Tap a category to zero out all spending entered for it this month. This also clears its undo history for this month.</div>
+    <div id="s-resetcat-list"></div>
+    <button class="modal-btn secondary" onclick="closeSubSettings('s-resetcat-modal')" style="margin-top:10px">Cancel</button>
+  </div>
+</div>
+
 <!-- History -->
 <div class="modal-overlay" id="history-modal">
   <div class="modal">
@@ -643,6 +662,11 @@
       <div class="settings-row" onclick="settingsUndoReset()">
         <span class="settings-row-icon">↩️</span>
         <div class="settings-row-text"><div class="settings-row-label">Undo last month reset</div><div class="settings-row-sub">Restores the previous month's entered amounts and removes the last history entry</div></div>
+        <span class="settings-row-arrow">›</span>
+      </div>
+      <div class="settings-row" onclick="openSettingsResetCategory()">
+        <span class="settings-row-icon">🔄</span>
+        <div class="settings-row-text"><div class="settings-row-label">Reset a category for this month</div><div class="settings-row-sub">Zero out spending in one specific category without affecting anything else</div></div>
         <span class="settings-row-arrow">›</span>
       </div>
       <div class="settings-row" onclick="openSettingsDeleteHistory()">
@@ -744,6 +768,12 @@
     <input class="sfield" type="number" id="sd-exercise" min="0">
     <label class="modal-label">Miscellaneous ($)</label>
     <input class="sfield" type="number" id="sd-misc" min="0">
+    <label class="modal-label">Medical ($)</label>
+    <input class="sfield" type="number" id="sd-medical" min="0">
+    <label class="modal-label">Dental ($)</label>
+    <input class="sfield" type="number" id="sd-dental" min="0">
+    <label class="modal-label">Ophthalmologist ($)</label>
+    <input class="sfield" type="number" id="sd-opthal" min="0">
     <label class="modal-label" style="margin-top:4px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:0.05em;">Charitable Donations</label>
     <label class="modal-label">Mamma's House ($)</label>
     <input class="sfield" type="number" id="sd-ch-mamma" min="0">
@@ -917,28 +947,28 @@ var pendingUpdates = [];
 
 // Variable defaults — reset to these on new month (editable in Settings)
 var VAR_DEFAULTS = {
-  'therapy2': 125, 'groceries': 275, 'gas': 200, 'exercise': 100, 'misc': 30,
+  'therapy2': 125, 'groceries': 275, 'gas': 200, 'exercise': 100, 'misc': 30, 'medical': 0, 'dental': 0, 'opthal': 0,
   'ch-mamma': 0, 'ch-church': 100, 'ch-iocc': 0, 'ch-philoptochos': 0, 'ch-other': 0,
-  'dining': 250, 'travel': 80, 'clothing': 50, 'gifts': 50, 'entertainment': 100, 'home': 0, 'occ-misc': 0
+  'dining': 250, 'travel': 80, 'clothing': 50, 'gifts': 50, 'entertainment': 100, 'home': 20, 'occ-misc': 0
 };
 
 var fixedIds = ['f-rent','f-therapy','f-insurance','f-cleaner','f-natgrid','f-phone','f-electric','f-cable','f-aetna','f-msi','f-aaa'];
 var incomeIds = ['i-trust','i-ss','i-house','i-chanting'];
-var variableSliders = ['therapy2','groceries','gas','exercise','misc'];
+var variableSliders = ['therapy2','groceries','gas','exercise','misc','medical','dental','opthal'];
 var charitySliders = ['ch-mamma','ch-church','ch-iocc','ch-philoptochos','ch-other'];
 var optionalSliders = ['dining','travel','clothing','gifts','entertainment','home','occ-misc'];
 var allSliders = variableSliders.concat(charitySliders).concat(optionalSliders).concat(['buffer']);
 
 var categoryMap = {
-  'therapy2':'Extra therapy','groceries':'Groceries','gas':'Gas & tolls',
-  'exercise':'Exercise','misc':'Miscellaneous','ch-mamma':"Mamma's House",'ch-church':'Church (candles, baskets)',
+  'therapy2':'Extra therapy','groceries':'Groceries','gas':'Gas and tolls',
+  'exercise':'Exercise','misc':'Miscellaneous','medical':'Medical','dental':'Dental','opthal':'Ophthalmologist','ch-mamma':"Mamma's House",'ch-church':'Church (candles, baskets)',
   'ch-iocc':'IOCC','ch-philoptochos':'Philoptochos','ch-other':'Other donation',
   'dining':'Dining out','travel':'Short trips','clothing':'Clothing','gifts':'Gifts',
   'entertainment':'Entertainment','home':'Home furnishings','occ-misc':'Occasional misc'
 };
 
 var monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-var catColors = { 'therapy2':'#7C3030','groceries':'#B8975A','gas':'#4A5C3A','exercise':'#2E7D52','misc':'#7A6A5A','ch-mamma':'#6B4FA0','ch-church':'#1B2A4A','ch-iocc':'#3A6B8A','ch-philoptochos':'#5A3A8A','ch-other':'#7080A0','dining':'#C0784A','travel':'#2A6B8A','clothing':'#8A5A7A','gifts':'#5A7A5A','entertainment':'#7A7A3A','home':'#5A5A8A','occ-misc':'#8A7A6A' };
+var catColors = { 'therapy2':'#7C3030','groceries':'#B8975A','gas':'#4A5C3A','exercise':'#2E7D52','misc':'#7A6A5A','medical':'#3A6B8A','dental':'#5A8A7A','opthal':'#4A7A8A','ch-mamma':'#6B4FA0','ch-church':'#1B2A4A','ch-iocc':'#3A6B8A','ch-philoptochos':'#5A3A8A','ch-other':'#7080A0','dining':'#C0784A','travel':'#2A6B8A','clothing':'#8A5A7A','gifts':'#5A7A5A','entertainment':'#7A7A3A','home':'#5A5A8A','occ-misc':'#8A7A6A' };
 
 // ── Utilities ─────────────────────────────────────────────────────────
 function fmt(n) { return '$' + Math.round(Math.abs(n)).toLocaleString(); }
@@ -978,6 +1008,11 @@ function updateSectionTotal(elId, spent, budget) {
   }
 }
 
+var ENTRY_LOG_KEY = 'sophias_entrylog_v1';
+
+function getEntryLog() { try { return JSON.parse(localStorage.getItem(ENTRY_LOG_KEY)||'{}'); } catch(e){ return {}; } }
+function saveEntryLog(log) { try { localStorage.setItem(ENTRY_LOG_KEY, JSON.stringify(log)); } catch(e){} }
+
 function addExpense(id) {
   var entryEl = document.getElementById('entry-'+id);
   var amt = parseFloat(entryEl.value) || 0;
@@ -986,9 +1021,27 @@ function addExpense(id) {
   if (storeEl) {
     storeEl.value = Math.round(((parseFloat(storeEl.value)||0) + amt) * 100) / 100;
   }
+  // Log this entry
+  var log = getEntryLog();
+  if (!log[id]) log[id] = [];
+  log[id].push(amt);
+  saveEntryLog(log);
   entryEl.value = '';
   save(); update();
   showToast('+' + fmt(amt) + ' added to ' + (categoryMap[id]||id));
+}
+
+function undoExpense(id) {
+  var log = getEntryLog();
+  if (!log[id] || log[id].length === 0) { showToast('Nothing to undo for ' + (categoryMap[id]||id)); return; }
+  var last = log[id].pop();
+  saveEntryLog(log);
+  var storeEl = document.getElementById('s-'+id);
+  if (storeEl) {
+    storeEl.value = Math.max(0, Math.round(((parseFloat(storeEl.value)||0) - last) * 100) / 100);
+  }
+  save(); update();
+  showToast('↩ Removed ' + fmt(last) + ' from ' + (categoryMap[id]||id));
 }
 
 function showToast(msg) {
@@ -1086,7 +1139,7 @@ function saveFunds(arr) { try { localStorage.setItem(FUNDS_KEY, JSON.stringify(a
 // ── Main update ───────────────────────────────────────────────────────
 function update() {
   var income = incomeIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
-  var stewardship = Math.round(income * 0.04);
+  var stewardship = Math.ceil(income * 0.04 / 10) * 10;
   document.getElementById('f-stewardship-disp').textContent = fmt(stewardship);
 
   var fixedBase = fixedIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
@@ -1218,7 +1271,7 @@ function closeReset() { document.getElementById('reset-modal').classList.remove(
 function doReset() {
   var now = new Date();
   var income = incomeIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
-  var stewardship = Math.round(income * 0.04);
+  var stewardship = Math.ceil(income * 0.04 / 10) * 10;
   var fixedBase = fixedIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
   var fixed = fixedBase + stewardship;
   var varEss = variableSliders.reduce(function(a,id){ return a+(parseFloat(document.getElementById('s-'+id).value)||0); }, 0);
@@ -1244,6 +1297,7 @@ function doReset() {
     var el=document.getElementById('s-'+id); if(el){ el.value=0; }
   });
   document.getElementById('s-buffer').value=100;
+  saveEntryLog({});
 
   save(); update(); closeReset();
 
@@ -1583,6 +1637,55 @@ function deleteHistoryEntry(i) {
   showToast(label+' deleted');
 }
 
+// Reset individual category
+function openSettingsResetCategory() {
+  var allIds = variableSliders.concat(charitySliders).concat(optionalSliders);
+  var log = getEntryLog();
+  var list = document.getElementById('s-resetcat-list');
+  list.innerHTML = allIds.map(function(id) {
+    var spent = parseFloat(document.getElementById('s-'+id) ? document.getElementById('s-'+id).value : 0) || 0;
+    var entries = log[id] ? log[id].length : 0;
+    var hasSpend = spent > 0;
+    return '<div id="catrow-'+id+'" style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border);">' +
+      '<div>' +
+        '<div style="font-size:15px;color:var(--text);">'+(categoryMap[id]||id)+'</div>' +
+        '<div style="font-size:12px;color:var(--muted);">'+fmt(spent)+' spent · '+entries+' entr'+(entries===1?'y':'ies')+'</div>' +
+      '</div>' +
+      (hasSpend
+        ? '<div id="catbtns-'+id+'">' +
+            '<button onclick="confirmResetCat(\''+id+'\')" style="background:var(--danger);color:white;border:none;border-radius:8px;padding:8px 14px;font-size:14px;font-family:Georgia,serif;cursor:pointer;">Reset</button>' +
+          '</div>'
+        : '<span style="font-size:13px;color:var(--muted);">$0</span>') +
+      '</div>';
+  }).join('');
+  document.getElementById('settings-modal').classList.remove('open');
+  document.getElementById('s-resetcat-modal').style.zIndex = '300';
+  document.getElementById('s-resetcat-modal').classList.add('open');
+}
+
+function confirmResetCat(id) {
+  var name = categoryMap[id] || id;
+  var btns = document.getElementById('catbtns-'+id);
+  if (!btns) return;
+  // Replace button with inline confirm
+  btns.innerHTML =
+    '<span style="font-size:13px;color:var(--danger);margin-right:8px;">Sure?</span>' +
+    '<button onclick="doResetCat(\''+id+'\')" style="background:var(--danger);color:white;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-family:Georgia,serif;cursor:pointer;margin-right:6px;">Yes</button>' +
+    '<button onclick="openSettingsResetCategory()" style="background:var(--bg);color:var(--text);border:1.5px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:Georgia,serif;cursor:pointer;">No</button>';
+}
+
+function doResetCat(id) {
+  var storeEl = document.getElementById('s-'+id);
+  if (storeEl) storeEl.value = 0;
+  var log = getEntryLog();
+  log[id] = [];
+  saveEntryLog(log);
+  save(); update();
+  document.getElementById('s-resetcat-modal').classList.remove('open');
+  document.getElementById('settings-modal').classList.add('open');
+  showToast((categoryMap[id]||id) + ' reset to $0');
+}
+
 // Export
 function openSettingsExport() {
   var history = getHistory();
@@ -1617,7 +1720,7 @@ function downloadCSV() {
   if (!history.length) { showToast('No history to export yet'); return; }
 
   var allCatIds = variableSliders.concat(charitySliders).concat(optionalSliders);
-  var headers = ['Month','Income','Fixed Expenses','Variable Essentials','Charitable Donations','Optional & Occasional','Savings Buffer','Total Spent','Left Over','Running Balance','Memo'].concat(allCatIds.map(function(id){ return categoryMap[id]||id; }));
+  var headers = ['Month','Income','Fixed Expenses','Variable Essentials','Charitable Donations','Optional and Occasional','Savings Buffer','Total Spent','Left Over','Running Balance','Memo'].concat(allCatIds.map(function(id){ return categoryMap[id]||id; }));
   var rows = [headers];
 
   // Build running balance column by replaying forward from oldest to newest
@@ -1814,7 +1917,7 @@ function settingsClearAll() {
     if (!confirm('This will erase ALL budget data, history, and settings. Are you absolutely sure?')) return;
   }
   if (!confirm('Final confirmation: everything will be deleted and cannot be recovered. Continue?')) return;
-  var keys = [STORE_KEY,HISTORY_KEY,FUNDS_KEY,ROLLOVER_KEY,PIN_KEY,SETTINGS_KEY,MEMO_KEY,CONTACT_KEY,LIMITS_KEY,TRIP_KEY,'sophias_vardefaults_v1'];
+  var keys = [STORE_KEY,HISTORY_KEY,FUNDS_KEY,ROLLOVER_KEY,PIN_KEY,SETTINGS_KEY,MEMO_KEY,CONTACT_KEY,LIMITS_KEY,TRIP_KEY,ENTRY_LOG_KEY,'sophias_vardefaults_v1'];
   keys.forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} });
   closeSettings(); location.reload();
 }
