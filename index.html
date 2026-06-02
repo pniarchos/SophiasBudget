@@ -379,6 +379,7 @@
       <div class="note-row">Irregular — enter when received</div>
       <div class="row"><span class="row-label">Mommas House</span><input class="row-input" type="number" id="i-house" value="0" min="0" oninput="save();update()"></div>
       <div class="row"><span class="row-label">Chanting</span><input class="row-input" type="number" id="i-chanting" value="0" min="0" oninput="save();update()"></div>
+      <div class="row"><span class="row-label">Freelance Editing</span><input class="row-input" type="number" id="i-editing" value="0" min="0" oninput="save();update()"></div>
     </div>
   </div>
 
@@ -474,7 +475,7 @@
   <div class="section">
     <div class="section-header" onclick="toggle('goals')">
       <div class="section-header-left"><span class="section-icon">🎯</span><span class="section-name">Large Goals</span></div>
-      <div style="display:flex;align-items:center;gap:8px"><span class="section-chevron" id="chev-goals">▾</span></div>
+      <div style="display:flex;align-items:center;gap:8px"><span class="section-total" id="t-goals"></span><span class="section-chevron" id="chev-goals">▾</span></div>
     </div>
     <div class="section-body" id="body-goals">
       <div class="note-row" style="padding-bottom:12px;">Save toward large one-time expenses separately from your monthly budget. Add money whenever you have extra.</div>
@@ -590,6 +591,24 @@
     <div class="modal-sub">This will save this month to your history and update the running balance. Variable expenses will reset to their usual monthly amounts. Optional expenses reset to zero. Savings buffer resets to $100.</div>
     <button class="modal-btn danger" onclick="doReset()">Yes, Save & Start New Month</button>
     <button class="modal-btn secondary" onclick="closeReset()">Cancel</button>
+  </div>
+</div>
+
+<!-- Add fund -->
+<!-- Edit fund -->
+<div class="modal-overlay" id="edit-fund-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Edit Goal</div>
+    <input type="hidden" id="edit-fund-idx" value="0">
+    <label class="modal-label">Goal name</label>
+    <input class="modal-input" type="text" id="edit-fund-name" placeholder="e.g. Greece 2026">
+    <label class="modal-label">Total cost target ($)</label>
+    <input class="modal-input" type="number" id="edit-fund-target" placeholder="5000" min="0">
+    <label class="modal-label">Target date</label>
+    <input class="modal-input" type="month" id="edit-fund-date">
+    <button class="modal-btn primary" onclick="saveEditFund()">Save Changes</button>
+    <button class="modal-btn secondary" onclick="closeEditFund()">Cancel</button>
   </div>
 </div>
 
@@ -953,7 +972,7 @@ var VAR_DEFAULTS = {
 };
 
 var fixedIds = ['f-rent','f-therapy','f-insurance','f-cleaner','f-natgrid','f-phone','f-electric','f-cable','f-aetna','f-msi','f-aaa'];
-var incomeIds = ['i-trust','i-ss','i-house','i-chanting'];
+var incomeIds = ['i-trust','i-ss','i-house','i-chanting','i-editing'];
 var variableSliders = ['therapy2','groceries','gas','exercise','misc','medical','dental','opthal'];
 var charitySliders = ['ch-mamma','ch-church','ch-iocc','ch-philoptochos','ch-other'];
 var optionalSliders = ['dining','travel','clothing','gifts','entertainment','home','occ-misc'];
@@ -1136,6 +1155,11 @@ function saveHistory(arr) { try { localStorage.setItem(HISTORY_KEY, JSON.stringi
 function getFunds() { try { return JSON.parse(localStorage.getItem(FUNDS_KEY))||[]; } catch(e){ return []; } }
 function saveFunds(arr) { try { localStorage.setItem(FUNDS_KEY, JSON.stringify(arr)); } catch(e){} }
 
+var GOALS_MONTHLY_KEY = 'sophias_goals_monthly_v1';
+function getGoalsMonthly() { try { return JSON.parse(localStorage.getItem(GOALS_MONTHLY_KEY))||{}; } catch(e){ return {}; } }
+function saveGoalsMonthly(obj) { try { localStorage.setItem(GOALS_MONTHLY_KEY, JSON.stringify(obj)); } catch(e){} }
+function getGoalsMonthlyTotal() { var gm=getGoalsMonthly(); return Object.keys(gm).reduce(function(a,k){ return a+(gm[k]||0); },0); }
+
 // ── Main update ───────────────────────────────────────────────────────
 function update() {
   var income = incomeIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
@@ -1151,7 +1175,8 @@ function update() {
   var charityTotal = charitySliders.reduce(function(a,id){ var el=document.getElementById('s-'+id); return a+(el?parseFloat(el.value)||0:0); }, 0);
   var optional = optionalSliders.reduce(function(a,id){ return a+(parseFloat(document.getElementById('s-'+id).value)||0); }, 0);
   var savings = parseFloat(document.getElementById('s-buffer').value)||0;
-  var total = fixed + varEss + charityTotal + optional + savings;
+  var goalsMonthly = getGoalsMonthlyTotal();
+  var total = fixed + varEss + charityTotal + optional + savings + goalsMonthly;
   var remaining = income - total;
   var pct = income > 0 ? Math.min(Math.round(total/income*100),100) : 0;
 
@@ -1169,6 +1194,8 @@ function update() {
   updateSectionTotal('t-charity', charityTotal, 0);
   updateSectionTotal('t-optional', optional, 0);
   document.getElementById('t-savings').textContent = fmt(savings);
+  var tGoals = document.getElementById('t-goals');
+  if (tGoals) tGoals.textContent = goalsMonthly > 0 ? fmt(goalsMonthly)+' this month' : '';
 
   // Update each drawdown row
   allVarIds.forEach(function(id){ updateDrawdown(id); });
@@ -1227,7 +1254,7 @@ function updateTripBudget() {
 
 function updateFunds() {
   var funds = getFunds(); var list = document.getElementById('funds-list');
-  if (funds.length === 0) { list.innerHTML = '<div class="note-row" style="padding-bottom:14px;">No goals yet. Tap below to add a trip.</div>'; return; }
+  if (funds.length === 0) { list.innerHTML = '<div class="note-row" style="padding-bottom:14px;">No goals yet. Tap below to add one.</div>'; return; }
   var now = new Date();
   list.innerHTML = funds.map(function(f,i) {
     var saved=f.saved||0; var target=f.target||5000; var pct=Math.min(Math.round(saved/target*100),100);
@@ -1238,14 +1265,22 @@ function updateFunds() {
       var perMonth=Math.ceil(Math.max(0,target-saved)/mo);
       suggestion='<div class="fund-monthly-suggestion">'+mo+' months left — save about '+fmt(perMonth)+'/mo to reach your goal.</div>';
     }
+    var hasLog = f.log && f.log.length > 0;
     return '<div class="fund-row">'+
-      '<div class="fund-header"><span class="fund-name">'+f.name+'</span><span class="fund-meta">'+fmt(saved)+' of '+fmt(target)+'</span></div>'+
+      '<div class="fund-header">'+
+        '<span class="fund-name">'+f.name+'</span>'+
+        '<div style="display:flex;align-items:center;gap:8px;">'+
+          '<span class="fund-meta">'+fmt(saved)+' of '+fmt(target)+'</span>'+
+          '<button onclick="openEditFund('+i+')" style="background:none;border:1.5px solid var(--border);border-radius:6px;padding:4px 8px;font-size:13px;color:var(--muted);cursor:pointer;">✏️</button>'+
+        '</div>'+
+      '</div>'+
       '<div class="fund-progress-bg"><div class="fund-progress-fill" style="width:'+pct+'%"></div></div>'+
       '<div class="fund-stats"><span class="saved">'+pct+'% saved</span><span>'+(f.deadline||'')+'</span></div>'+
       suggestion+
       '<div class="fund-add-row">'+
         '<input class="fund-add-input" type="number" placeholder="Add amount $" id="fund-add-'+i+'" min="0">'+
         '<button class="fund-add-btn" onclick="addToFund('+i+')">Add</button>'+
+        '<button class="dd-undo-btn" onclick="undoFundContribution('+i+')" title="Undo last contribution" '+(hasLog?'':'style="opacity:0.4;"')+'>↩</button>'+
         '<button class="fund-add-btn" style="background:var(--danger);" onclick="removeFund('+i+')">✕</button>'+
       '</div></div>';
   }).join('');
@@ -1259,8 +1294,68 @@ function addFund() {
   saveFunds(funds); closeAddFund(); updateFunds();
 }
 function addToFund(i) {
-  var amt=parseFloat(document.getElementById('fund-add-'+i).value)||0; if(amt<=0){showToast('Enter an amount');return;}
-  var funds=getFunds(); funds[i].saved=(funds[i].saved||0)+amt; saveFunds(funds); updateFunds(); showToast('Added '+fmt(amt)+' to '+funds[i].name);
+  var amt = parseFloat(document.getElementById('fund-add-'+i).value)||0;
+  if (amt <= 0) { showToast('Enter an amount'); return; }
+  var funds = getFunds();
+  var name = funds[i].name;
+  funds[i].saved = (funds[i].saved||0) + amt;
+  if (!funds[i].log) funds[i].log = [];
+  funds[i].log.push(amt);
+  saveFunds(funds);
+  // Track monthly contribution by goal name
+  var gm = getGoalsMonthly();
+  gm[name] = (gm[name]||0) + amt;
+  saveGoalsMonthly(gm);
+  updateFunds();
+  update();
+  showToast('Added ' + fmt(amt) + ' to ' + name);
+}
+
+function undoFundContribution(i) {
+  var funds = getFunds();
+  if (!funds[i].log || funds[i].log.length === 0) { showToast('Nothing to undo'); return; }
+  var last = funds[i].log.pop();
+  funds[i].saved = Math.max(0, (funds[i].saved||0) - last);
+  saveFunds(funds);
+  // Reverse monthly contribution
+  var name = funds[i].name;
+  var gm = getGoalsMonthly();
+  if (gm[name]) { gm[name] = Math.max(0, gm[name] - last); if (gm[name] === 0) delete gm[name]; }
+  saveGoalsMonthly(gm);
+  updateFunds();
+  update();
+  showToast('↩ Removed ' + fmt(last) + ' from ' + name);
+}
+
+function openEditFund(i) {
+  var funds = getFunds();
+  var f = funds[i];
+  document.getElementById('edit-fund-idx').value = i;
+  document.getElementById('edit-fund-name').value = f.name || '';
+  document.getElementById('edit-fund-target').value = f.target || '';
+  document.getElementById('edit-fund-date').value = f.deadline || '';
+  document.getElementById('edit-fund-modal').classList.add('open');
+}
+function closeEditFund() { document.getElementById('edit-fund-modal').classList.remove('open'); }
+function saveEditFund() {
+  var i = parseInt(document.getElementById('edit-fund-idx').value);
+  var name = document.getElementById('edit-fund-name').value.trim();
+  if (!name) { showToast('Name cannot be empty'); return; }
+  var funds = getFunds();
+  var oldName = funds[i].name;
+  funds[i].name = name;
+  funds[i].target = parseFloat(document.getElementById('edit-fund-target').value) || funds[i].target;
+  funds[i].deadline = document.getElementById('edit-fund-date').value;
+  saveFunds(funds);
+  // Rename in monthly goals tracker if name changed
+  if (oldName !== name) {
+    var gm = getGoalsMonthly();
+    if (gm[oldName] !== undefined) { gm[name] = (gm[name]||0) + gm[oldName]; delete gm[oldName]; saveGoalsMonthly(gm); }
+  }
+  closeEditFund();
+  updateFunds();
+  update();
+  showToast('Goal updated');
 }
 function removeFund(i) { var funds=getFunds(); var n=funds[i].name; funds.splice(i,1); saveFunds(funds); updateFunds(); showToast(n+' removed'); }
 
@@ -1278,7 +1373,9 @@ function doReset() {
   var charityTotal = charitySliders.reduce(function(a,id){ var el=document.getElementById('s-'+id); return a+(el?parseFloat(el.value)||0:0); }, 0);
   var optional = optionalSliders.reduce(function(a,id){ return a+(parseFloat(document.getElementById('s-'+id).value)||0); }, 0);
   var savings = parseFloat(document.getElementById('s-buffer').value)||0;
-  var total = fixed + varEss + charityTotal + optional + savings;
+  var goalsMonthly = getGoalsMonthlyTotal();
+  var goalsDetail = getGoalsMonthly();
+  var total = fixed + varEss + charityTotal + optional + savings + goalsMonthly;
   var remaining = income - total;
 
   var overspend = Math.max(0, total - income);
@@ -1290,7 +1387,7 @@ function doReset() {
     var el=document.getElementById('s-'+id); catDetail[id]=el?parseFloat(el.value)||0:0;
   });
 
-  var snapshot = { label:monthNames[now.getMonth()]+' '+now.getFullYear(), income:income, fixed:fixed, variable:varEss, charity:charityTotal, optional:optional, savings:savings, total:total, remaining:remaining, cats:catDetail };
+  var snapshot = { label:monthNames[now.getMonth()]+' '+now.getFullYear(), income:income, fixed:fixed, variable:varEss, charity:charityTotal, optional:optional, savings:savings, goals:goalsMonthly, goalsDetail:goalsDetail, total:total, remaining:remaining, cats:catDetail };
   var history = getHistory(); history.unshift(snapshot); if(history.length>24) history=history.slice(0,24); saveHistory(history);
 
   variableSliders.concat(charitySliders).concat(optionalSliders).forEach(function(id){
@@ -1298,6 +1395,7 @@ function doReset() {
   });
   document.getElementById('s-buffer').value=100;
   saveEntryLog({});
+  saveGoalsMonthly({});
 
   save(); update(); closeReset();
 
@@ -1317,7 +1415,20 @@ function doReset() {
 function openHistory() {
   var history=getHistory(); var list=document.getElementById('history-list');
   if(!history.length){ list.innerHTML='<div class="no-history">No history yet.<br>Use "Start New Month" at the end of each month.</div>'; }
-  else { list.innerHTML=history.map(function(m){ var cls=m.remaining>=0?'pos':'neg'; return '<div class="history-month"><div class="history-month-title">'+m.label+'</div><div class="history-row"><span>Income</span><span>'+fmt(m.income)+'</span></div><div class="history-row"><span>Fixed</span><span>'+fmt(m.fixed)+'</span></div><div class="history-row"><span>Variable</span><span>'+fmt(m.variable)+'</span></div><div class="history-row"><span>Donations</span><span>'+fmt(m.charity||0)+'</span></div><div class="history-row"><span>Optional</span><span>'+fmt(m.optional)+'</span></div><div class="history-row"><span>Savings buffer</span><span>'+fmt(m.savings)+'</span></div><div class="history-remaining"><span>Left over</span><span class="'+cls+'">'+(m.remaining<0?'-':'')+fmt(m.remaining)+'</span></div></div>'; }).join(''); }
+  else { list.innerHTML=history.map(function(m){
+    var cls=m.remaining>=0?'pos':'neg';
+    var goalsLine = m.goals>0 ? '<div class="history-row"><span>Large Goals</span><span>'+fmt(m.goals)+'</span></div>' : '';
+    var goalsDetailLine = m.goalsDetail ? Object.keys(m.goalsDetail).map(function(k){ return '<div class="history-row" style="padding-left:12px;"><span style="color:var(--muted);">'+k+'</span><span>'+fmt(m.goalsDetail[k])+'</span></div>'; }).join('') : '';
+    return '<div class="history-month"><div class="history-month-title">'+m.label+'</div>'+
+      '<div class="history-row"><span>Income</span><span>'+fmt(m.income)+'</span></div>'+
+      '<div class="history-row"><span>Fixed</span><span>'+fmt(m.fixed)+'</span></div>'+
+      '<div class="history-row"><span>Variable</span><span>'+fmt(m.variable)+'</span></div>'+
+      '<div class="history-row"><span>Donations</span><span>'+fmt(m.charity||0)+'</span></div>'+
+      '<div class="history-row"><span>Optional</span><span>'+fmt(m.optional)+'</span></div>'+
+      goalsLine+goalsDetailLine+
+      '<div class="history-row"><span>Savings buffer</span><span>'+fmt(m.savings)+'</span></div>'+
+      '<div class="history-remaining"><span>Left over</span><span class="'+cls+'">'+(m.remaining<0?'-':'')+fmt(m.remaining)+'</span></div></div>';
+  }).join(''); }
   document.getElementById('history-modal').classList.add('open');
 }
 function closeHistory() { document.getElementById('history-modal').classList.remove('open'); }
@@ -1700,6 +1811,10 @@ function openSettingsExport() {
       lines.push('  Donations: '+fmt(m.charity||0));
       lines.push('  Optional:  '+fmt(m.optional));
       lines.push('  Savings:   '+fmt(m.savings));
+      if (m.goals > 0) {
+        lines.push('  Goals:     '+fmt(m.goals));
+        if (m.goalsDetail) Object.keys(m.goalsDetail).forEach(function(k){ lines.push('    '+k+': '+fmt(m.goalsDetail[k])); });
+      }
       lines.push('  Left over: '+(m.remaining>=0?'+':'')+fmtSigned(m.remaining));
       if (m.memo) lines.push('  Note: '+m.memo);
       lines.push('');
@@ -1720,7 +1835,7 @@ function downloadCSV() {
   if (!history.length) { showToast('No history to export yet'); return; }
 
   var allCatIds = variableSliders.concat(charitySliders).concat(optionalSliders);
-  var headers = ['Month','Income','Fixed Expenses','Variable Essentials','Charitable Donations','Optional and Occasional','Savings Buffer','Total Spent','Left Over','Running Balance','Memo'].concat(allCatIds.map(function(id){ return categoryMap[id]||id; }));
+  var headers = ['Month','Income','Fixed Expenses','Variable Essentials','Charitable Donations','Optional and Occasional','Large Goals','Savings Buffer','Total Spent','Left Over','Running Balance','Memo'].concat(allCatIds.map(function(id){ return categoryMap[id]||id; }));
   var rows = [headers];
 
   // Build running balance column by replaying forward from oldest to newest
@@ -1737,6 +1852,7 @@ function downloadCSV() {
       Math.round(m.variable),
       Math.round(m.charity || 0),
       Math.round(m.optional),
+      Math.round(m.goals || 0),
       Math.round(m.savings),
       Math.round(m.total),
       Math.round(m.remaining),
@@ -1917,7 +2033,7 @@ function settingsClearAll() {
     if (!confirm('This will erase ALL budget data, history, and settings. Are you absolutely sure?')) return;
   }
   if (!confirm('Final confirmation: everything will be deleted and cannot be recovered. Continue?')) return;
-  var keys = [STORE_KEY,HISTORY_KEY,FUNDS_KEY,ROLLOVER_KEY,PIN_KEY,SETTINGS_KEY,MEMO_KEY,CONTACT_KEY,LIMITS_KEY,TRIP_KEY,ENTRY_LOG_KEY,'sophias_vardefaults_v1'];
+  var keys = [STORE_KEY,HISTORY_KEY,FUNDS_KEY,ROLLOVER_KEY,PIN_KEY,SETTINGS_KEY,MEMO_KEY,CONTACT_KEY,LIMITS_KEY,TRIP_KEY,ENTRY_LOG_KEY,GOALS_MONTHLY_KEY,'sophias_vardefaults_v1'];
   keys.forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} });
   closeSettings(); location.reload();
 }
