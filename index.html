@@ -38,22 +38,23 @@
 <title>Sophia's Budget</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html { overflow-x: hidden; }
   :root {
     --navy: #1B2A4A; --gold: #B8975A; --bg: #F5F1EA; --card: #FFFFFF;
     --text: #1B2A4A; --muted: #6B7080; --border: #E0D9CE;
     --success: #2E7D52; --warning: #8A5A00; --danger: #7C3030;
     --radius: 16px; --radius-sm: 10px;
   }
-  body { font-family: Georgia, 'Times New Roman', serif; background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 40px; }
+  body { font-family: Georgia, 'Times New Roman', serif; background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 40px; overflow-x: hidden; }
 
   /* ── Sticky header ── */
   .header { background: var(--navy); color: white; padding: 16px 20px 0; position: sticky; top: 0; z-index: 100; }
   .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .header-title { font-size: 21px; font-weight: normal; letter-spacing: 0.02em; }
   .header-month { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 2px; }
-  .header-btns { display: flex; gap: 7px; }
-  .scan-btn { background: var(--gold); color: var(--navy); border: none; border-radius: var(--radius-sm); padding: 9px 13px; font-size: 13px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-  .hdr-btn { background: rgba(255,255,255,0.12); color: white; border: 1px solid rgba(255,255,255,0.25); border-radius: var(--radius-sm); padding: 9px 13px; font-size: 13px; font-family: Georgia, serif; cursor: pointer; white-space: nowrap; }
+  .header-btns { display: flex; gap: 5px; flex-shrink: 0; }
+  .scan-btn { background: var(--gold); color: var(--navy); border: none; border-radius: var(--radius-sm); padding: 9px 10px; font-size: 13px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0; }
+  .hdr-btn { background: rgba(255,255,255,0.12); color: white; border: 1px solid rgba(255,255,255,0.25); border-radius: var(--radius-sm); padding: 9px 10px; font-size: 13px; font-family: Georgia, serif; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 
   /* ── Summary strip ── */
   .summary-bar { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; background: rgba(255,255,255,0.15); }
@@ -133,17 +134,17 @@
   .dd-row:last-child { border-bottom: none; }
   .dd-label { font-size: 15px; color: var(--text); margin-bottom: 8px; line-height: 1.3; }
   .dd-label-sub { font-size: 12px; color: var(--muted); display: block; margin-top: 2px; }
-  .dd-controls { display: flex; align-items: center; gap: 8px; }
-  .dd-remaining { font-size: 17px; font-weight: bold; min-width: 80px; text-align: right; transition: color 0.3s; }
+  .dd-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .dd-remaining { font-size: 16px; font-weight: bold; min-width: 70px; text-align: right; transition: color 0.3s; flex-shrink: 0; }
   .dd-remaining.ok { color: var(--success); }
   .dd-remaining.warn { color: var(--warning); }
   .dd-remaining.over { color: var(--danger); }
   .dd-divider { font-size: 18px; color: var(--border); flex-shrink: 0; }
-  .dd-entry { width: 80px; font-size: 16px; font-family: Georgia, serif; text-align: right; padding: 7px 8px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); -webkit-appearance: none; }
+  .dd-entry { width: 72px; font-size: 16px; font-family: Georgia, serif; text-align: right; padding: 7px 8px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); flex-shrink: 0; -webkit-appearance: none; }
   .dd-entry:focus { outline: none; border-color: var(--gold); }
-  .dd-add-btn { background: var(--navy); color: white; border: none; border-radius: var(--radius-sm); padding: 8px 12px; font-size: 14px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
-  .dd-spent { font-size: 13px; color: var(--muted); min-width: 68px; text-align: right; flex-shrink: 0; }
-  .dd-undo-btn { background: none; border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 7px 9px; font-size: 14px; color: var(--muted); cursor: pointer; flex-shrink: 0; line-height: 1; }
+  .dd-add-btn { background: var(--navy); color: white; border: none; border-radius: var(--radius-sm); padding: 8px 10px; font-size: 13px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .dd-spent { font-size: 12px; color: var(--muted); flex-shrink: 0; white-space: nowrap; }
+  .dd-undo-btn { background: none; border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 7px 8px; font-size: 14px; color: var(--muted); cursor: pointer; flex-shrink: 0; line-height: 1; }
   .dd-undo-btn:active { background: var(--border); }
 
   /* Simple var-row for savings buffer (no drawdown needed) */
@@ -164,7 +165,7 @@
   .fund-progress-fill { height: 8px; border-radius: 4px; background: var(--gold); transition: width 0.3s; }
   .fund-stats { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
   .fund-stats .saved { color: var(--success); font-weight: bold; }
-  .fund-add-row { display: flex; gap: 8px; }
+  .fund-add-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .fund-add-input { flex: 1; font-size: 15px; font-family: Georgia, serif; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
   .fund-add-btn { background: var(--navy); color: white; border: none; border-radius: var(--radius-sm); padding: 8px 14px; font-size: 13px; font-family: Georgia, serif; cursor: pointer; white-space: nowrap; }
   .fund-monthly-suggestion { font-size: 12px; color: var(--muted); margin-top: 6px; font-style: italic; }
@@ -589,6 +590,13 @@
     <div class="modal-handle"></div>
     <div class="modal-title">Start a New Month?</div>
     <div class="modal-sub">This will save this month to your history and update the running balance. Variable expenses will reset to their usual monthly amounts. Optional expenses reset to zero. Savings buffer resets to $100.</div>
+    <div style="margin-bottom:16px;">
+      <div style="font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Which month are you filing for?</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <button id="reset-month-current" onclick="selectResetMonth('current')" style="padding:14px 10px;font-size:15px;font-family:Georgia,serif;font-weight:bold;border-radius:var(--radius-sm);border:2px solid var(--navy);background:var(--navy);color:white;cursor:pointer;" id="reset-month-current"></button>
+        <button id="reset-month-prev" onclick="selectResetMonth('prev')" style="padding:14px 10px;font-size:15px;font-family:Georgia,serif;border-radius:var(--radius-sm);border:2px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer;"></button>
+      </div>
+    </div>
     <button class="modal-btn danger" onclick="doReset()">Yes, Save & Start New Month</button>
     <button class="modal-btn secondary" onclick="closeReset()">Cancel</button>
   </div>
@@ -636,6 +644,38 @@
     <div class="modal-sub">Tap a category to zero out all spending entered for it this month. This also clears its undo history for this month.</div>
     <div id="s-resetcat-list"></div>
     <button class="modal-btn secondary" onclick="closeSubSettings('s-resetcat-modal')" style="margin-top:10px">Cancel</button>
+  </div>
+</div>
+
+<!-- Edit history entry -->
+<div class="modal-overlay" id="edit-history-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="edit-history-title">Edit Month</div>
+    <div class="modal-sub">Adjust the figures for this month. Left over is recalculated automatically.</div>
+    <input type="hidden" id="eh-idx">
+    <label class="modal-label">Income ($)</label>
+    <input class="sfield" type="number" id="eh-income" min="0" oninput="recalcEditHistory()">
+    <label class="modal-label">Fixed expenses ($)</label>
+    <input class="sfield" type="number" id="eh-fixed" min="0" oninput="recalcEditHistory()">
+    <label class="modal-label">Variable essentials ($)</label>
+    <input class="sfield" type="number" id="eh-variable" min="0" oninput="recalcEditHistory()">
+    <label class="modal-label">Charitable donations ($)</label>
+    <input class="sfield" type="number" id="eh-charity" min="0" oninput="recalcEditHistory()">
+    <label class="modal-label">Optional & occasional ($)</label>
+    <input class="sfield" type="number" id="eh-optional" min="0" oninput="recalcEditHistory()">
+    <label class="modal-label">Large Goals contributions ($)</label>
+    <input class="sfield" type="number" id="eh-goals" min="0" oninput="recalcEditHistory()">
+    <label class="modal-label">Savings buffer ($)</label>
+    <input class="sfield" type="number" id="eh-savings" min="0" oninput="recalcEditHistory()">
+    <label class="modal-label">Note / memo</label>
+    <textarea class="sfield" id="eh-memo" rows="3" style="resize:none;line-height:1.5;font-size:15px;" placeholder="Optional note for this month"></textarea>
+    <div style="background:var(--bg);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
+      <span style="font-size:15px;color:var(--text);">Recalculated left over</span>
+      <span style="font-size:18px;font-weight:bold;" id="eh-remaining">—</span>
+    </div>
+    <button class="modal-btn primary" id="eh-save-btn" onclick="saveEditHistory()">Save Changes</button>
+    <button class="modal-btn secondary" onclick="closeEditHistory()">Cancel</button>
   </div>
 </div>
 
@@ -1281,7 +1321,9 @@ function updateFunds() {
         '<input class="fund-add-input" type="number" placeholder="Add amount $" id="fund-add-'+i+'" min="0">'+
         '<button class="fund-add-btn" onclick="addToFund('+i+')">Add</button>'+
         '<button class="dd-undo-btn" onclick="undoFundContribution('+i+')" title="Undo last contribution" '+(hasLog?'':'style="opacity:0.4;"')+'>↩</button>'+
-        '<button class="fund-add-btn" style="background:var(--danger);" onclick="removeFund('+i+')">✕</button>'+
+        '<div id="fund-remove-'+i+'" style="display:inline-flex;align-items:center;">'+
+          '<button class="fund-add-btn" style="background:var(--danger);" onclick="removeFund('+i+')">✕ Delete</button>'+
+        '</div>'+
       '</div></div>';
   }).join('');
 }
@@ -1357,11 +1399,101 @@ function saveEditFund() {
   update();
   showToast('Goal updated');
 }
-function removeFund(i) { var funds=getFunds(); var n=funds[i].name; funds.splice(i,1); saveFunds(funds); updateFunds(); showToast(n+' removed'); }
+function removeFund(i) {
+  var funds = getFunds();
+  var name = funds[i].name;
+  var btnContainer = document.getElementById('fund-remove-'+i);
+  if (!btnContainer) return;
+  btnContainer.innerHTML =
+    '<span style="font-size:13px;color:var(--danger);margin-right:6px;">Delete '+name+'?</span>' +
+    '<button onclick="doRemoveFund('+i+')" style="background:var(--danger);color:white;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-family:Georgia,serif;cursor:pointer;margin-right:6px;">Yes</button>' +
+    '<button onclick="updateFunds()" style="background:var(--bg);color:var(--text);border:1.5px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:Georgia,serif;cursor:pointer;">No</button>';
+}
+
+function doRemoveFund(i) {
+  var funds = getFunds();
+  var name = funds[i].name;
+  var gm = getGoalsMonthly();
+  if (gm[name]) { delete gm[name]; saveGoalsMonthly(gm); }
+  funds.splice(i, 1);
+  saveFunds(funds);
+  updateFunds();
+  update();
+  showToast(name + ' deleted');
+}
 
 // ── Month reset ───────────────────────────────────────────────────────
-function confirmReset() { document.getElementById('reset-modal').classList.add('open'); }
-function closeReset() { document.getElementById('reset-modal').classList.remove('open'); }
+var selectedResetMonth = null; // { label, date }
+
+function confirmReset() {
+  var now = new Date();
+  var prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  var currentLabel = monthNames[now.getMonth()] + ' ' + now.getFullYear();
+  var prevLabel = monthNames[prevDate.getMonth()] + ' ' + prevDate.getFullYear();
+
+  // Check if previous month already has a history entry
+  var history = getHistory();
+  var prevAlreadyFiled = history.some(function(m){ return m.label === prevLabel; });
+
+  document.getElementById('reset-month-current').textContent = currentLabel + ' ✓';
+
+  var prevBtn = document.getElementById('reset-month-prev');
+  if (prevAlreadyFiled) {
+    // Hide the previous month option entirely
+    prevBtn.style.display = 'none';
+    document.getElementById('reset-month-current').style.gridColumn = 'span 2';
+  } else {
+    prevBtn.style.display = '';
+    prevBtn.textContent = prevLabel;
+    document.getElementById('reset-month-current').style.gridColumn = '';
+  }
+
+  // Default to current month
+  selectedResetMonth = { label: currentLabel };
+  styleResetMonthBtns('current');
+
+  document.getElementById('reset-modal').classList.add('open');
+}
+
+function selectResetMonth(which) {
+  var now = new Date();
+  var prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  if (which === 'current') {
+    selectedResetMonth = { label: monthNames[now.getMonth()] + ' ' + now.getFullYear() };
+  } else {
+    selectedResetMonth = { label: monthNames[prevDate.getMonth()] + ' ' + prevDate.getFullYear() };
+  }
+  styleResetMonthBtns(which);
+  // Reset any pending overwrite warning
+  var confirmBtn = document.querySelector('#reset-modal .modal-btn.danger');
+  if (confirmBtn) {
+    confirmBtn.textContent = 'Yes, Save & Start New Month';
+    confirmBtn.style.background = '';
+    confirmBtn.removeAttribute('data-overwrite');
+  }
+}
+
+function styleResetMonthBtns(active) {
+  var cur = document.getElementById('reset-month-current');
+  var prv = document.getElementById('reset-month-prev');
+  if (active === 'current') {
+    cur.style.background = 'var(--navy)'; cur.style.color = 'white'; cur.style.borderColor = 'var(--navy)';
+    prv.style.background = 'var(--bg)'; prv.style.color = 'var(--text)'; prv.style.borderColor = 'var(--border)';
+  } else {
+    prv.style.background = 'var(--navy)'; prv.style.color = 'white'; prv.style.borderColor = 'var(--navy)';
+    cur.style.background = 'var(--bg)'; cur.style.color = 'var(--text)'; cur.style.borderColor = 'var(--border)';
+  }
+}
+
+function closeReset() {
+  var confirmBtn = document.querySelector('#reset-modal .modal-btn.danger');
+  if (confirmBtn) {
+    confirmBtn.textContent = 'Yes, Save & Start New Month';
+    confirmBtn.style.background = '';
+    confirmBtn.removeAttribute('data-overwrite');
+  }
+  document.getElementById('reset-modal').classList.remove('open');
+}
 
 function doReset() {
   var now = new Date();
@@ -1387,8 +1519,27 @@ function doReset() {
     var el=document.getElementById('s-'+id); catDetail[id]=el?parseFloat(el.value)||0:0;
   });
 
-  var snapshot = { label:monthNames[now.getMonth()]+' '+now.getFullYear(), income:income, fixed:fixed, variable:varEss, charity:charityTotal, optional:optional, savings:savings, goals:goalsMonthly, goalsDetail:goalsDetail, total:total, remaining:remaining, cats:catDetail };
-  var history = getHistory(); history.unshift(snapshot); if(history.length>24) history=history.slice(0,24); saveHistory(history);
+  var label = (selectedResetMonth && selectedResetMonth.label) ? selectedResetMonth.label : (monthNames[now.getMonth()]+' '+now.getFullYear());
+
+  // Check for duplicate month — warn on first tap, allow overwrite on second
+  var history = getHistory();
+  var existingIdx = -1;
+  for (var x = 0; x < history.length; x++) { if (history[x].label === label) { existingIdx = x; break; } }
+  if (existingIdx >= 0) {
+    var confirmBtn = document.querySelector('#reset-modal .modal-btn.danger');
+    if (confirmBtn && confirmBtn.getAttribute('data-overwrite') !== 'true') {
+      confirmBtn.textContent = label + ' already filed. Tap again to overwrite.';
+      confirmBtn.style.background = '#8A5A00';
+      confirmBtn.setAttribute('data-overwrite', 'true');
+      return;
+    }
+    // Second tap confirmed — remove existing entry
+    history.splice(existingIdx, 1);
+    saveHistory(history);
+  }
+
+  var snapshot = { label:label, income:income, fixed:fixed, variable:varEss, charity:charityTotal, optional:optional, savings:savings, goals:goalsMonthly, goalsDetail:goalsDetail, total:total, remaining:remaining, cats:catDetail };
+  var freshHistory = getHistory(); freshHistory.unshift(snapshot); if(freshHistory.length>24) freshHistory=freshHistory.slice(0,24); saveHistory(freshHistory);
 
   variableSliders.concat(charitySliders).concat(optionalSliders).forEach(function(id){
     var el=document.getElementById('s-'+id); if(el){ el.value=0; }
@@ -1415,11 +1566,15 @@ function doReset() {
 function openHistory() {
   var history=getHistory(); var list=document.getElementById('history-list');
   if(!history.length){ list.innerHTML='<div class="no-history">No history yet.<br>Use "Start New Month" at the end of each month.</div>'; }
-  else { list.innerHTML=history.map(function(m){
+  else { list.innerHTML=history.map(function(m, i){
     var cls=m.remaining>=0?'pos':'neg';
     var goalsLine = m.goals>0 ? '<div class="history-row"><span>Large Goals</span><span>'+fmt(m.goals)+'</span></div>' : '';
     var goalsDetailLine = m.goalsDetail ? Object.keys(m.goalsDetail).map(function(k){ return '<div class="history-row" style="padding-left:12px;"><span style="color:var(--muted);">'+k+'</span><span>'+fmt(m.goalsDetail[k])+'</span></div>'; }).join('') : '';
-    return '<div class="history-month"><div class="history-month-title">'+m.label+'</div>'+
+    return '<div class="history-month">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">'+
+        '<div class="history-month-title" style="margin-bottom:0;">'+m.label+'</div>'+
+        '<button onclick="openEditHistory('+i+')" style="background:none;border:1.5px solid var(--border);border-radius:6px;padding:4px 10px;font-size:13px;color:var(--muted);cursor:pointer;font-family:Georgia,serif;">✏️ Edit</button>'+
+      '</div>'+
       '<div class="history-row"><span>Income</span><span>'+fmt(m.income)+'</span></div>'+
       '<div class="history-row"><span>Fixed</span><span>'+fmt(m.fixed)+'</span></div>'+
       '<div class="history-row"><span>Variable</span><span>'+fmt(m.variable)+'</span></div>'+
@@ -1427,11 +1582,74 @@ function openHistory() {
       '<div class="history-row"><span>Optional</span><span>'+fmt(m.optional)+'</span></div>'+
       goalsLine+goalsDetailLine+
       '<div class="history-row"><span>Savings buffer</span><span>'+fmt(m.savings)+'</span></div>'+
+      (m.memo ? '<div class="history-row"><span>Note</span><span style="max-width:60%;text-align:right;">'+m.memo+'</span></div>' : '')+
       '<div class="history-remaining"><span>Left over</span><span class="'+cls+'">'+(m.remaining<0?'-':'')+fmt(m.remaining)+'</span></div></div>';
   }).join(''); }
   document.getElementById('history-modal').classList.add('open');
 }
 function closeHistory() { document.getElementById('history-modal').classList.remove('open'); }
+
+// ── Edit history entry ────────────────────────────────────────────────
+function openEditHistory(i) {
+  var history = getHistory();
+  var m = history[i];
+  document.getElementById('eh-idx').value = i;
+  document.getElementById('edit-history-title').textContent = 'Edit — ' + m.label;
+  document.getElementById('eh-save-btn').textContent = 'Save Changes to ' + m.label;
+  document.getElementById('eh-income').value = Math.round(m.income)||0;
+  document.getElementById('eh-fixed').value = Math.round(m.fixed)||0;
+  document.getElementById('eh-variable').value = Math.round(m.variable)||0;
+  document.getElementById('eh-charity').value = Math.round(m.charity||0);
+  document.getElementById('eh-optional').value = Math.round(m.optional)||0;
+  document.getElementById('eh-goals').value = Math.round(m.goals||0);
+  document.getElementById('eh-savings').value = Math.round(m.savings)||0;
+  document.getElementById('eh-memo').value = m.memo||'';
+  recalcEditHistory();
+  // Close history modal, open edit modal
+  document.getElementById('history-modal').classList.remove('open');
+  document.getElementById('edit-history-modal').style.zIndex = '300';
+  document.getElementById('edit-history-modal').classList.add('open');
+}
+
+function recalcEditHistory() {
+  var income = parseFloat(document.getElementById('eh-income').value)||0;
+  var fixed = parseFloat(document.getElementById('eh-fixed').value)||0;
+  var variable = parseFloat(document.getElementById('eh-variable').value)||0;
+  var charity = parseFloat(document.getElementById('eh-charity').value)||0;
+  var optional = parseFloat(document.getElementById('eh-optional').value)||0;
+  var goals = parseFloat(document.getElementById('eh-goals').value)||0;
+  var savings = parseFloat(document.getElementById('eh-savings').value)||0;
+  var total = fixed + variable + charity + optional + goals + savings;
+  var remaining = income - total;
+  var el = document.getElementById('eh-remaining');
+  el.textContent = (remaining < 0 ? '-' : '') + fmt(remaining);
+  el.style.color = remaining >= 0 ? 'var(--success)' : 'var(--danger)';
+}
+
+function saveEditHistory() {
+  var i = parseInt(document.getElementById('eh-idx').value);
+  var history = getHistory();
+  var m = history[i];
+  m.income = parseFloat(document.getElementById('eh-income').value)||0;
+  m.fixed = parseFloat(document.getElementById('eh-fixed').value)||0;
+  m.variable = parseFloat(document.getElementById('eh-variable').value)||0;
+  m.charity = parseFloat(document.getElementById('eh-charity').value)||0;
+  m.optional = parseFloat(document.getElementById('eh-optional').value)||0;
+  m.goals = parseFloat(document.getElementById('eh-goals').value)||0;
+  m.savings = parseFloat(document.getElementById('eh-savings').value)||0;
+  m.memo = document.getElementById('eh-memo').value.trim();
+  m.total = m.fixed + m.variable + m.charity + m.optional + m.goals + m.savings;
+  m.remaining = m.income - m.total;
+  history[i] = m;
+  saveHistory(history);
+  closeEditHistory();
+  openHistory();
+  showToast('✓ ' + m.label + ' updated');
+}
+
+function closeEditHistory() {
+  document.getElementById('edit-history-modal').classList.remove('open');
+}
 
 // ── Dashboard ─────────────────────────────────────────────────────────
 function renderDashboard() {
