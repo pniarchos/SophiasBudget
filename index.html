@@ -147,7 +147,12 @@
   .dd-undo-btn { background: none; border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 7px 8px; font-size: 14px; color: var(--muted); cursor: pointer; flex-shrink: 0; line-height: 1; }
   .dd-undo-btn:active { background: var(--border); }
 
-  /* Simple var-row for savings buffer (no drawdown needed) */
+  .dd-confirm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 10px 12px; background: var(--bg); border-radius: var(--radius-sm); border: 1.5px solid var(--gold); }
+  .dd-confirm-label { font-size: 14px; color: var(--text); flex-shrink: 0; }
+  .dd-confirm-date { font-size: 15px; font-family: Georgia, serif; padding: 6px 8px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--card); color: var(--text); flex: 1; min-width: 120px; }
+  .dd-confirm-date:focus { outline: none; border-color: var(--gold); }
+  .dd-confirm-ok { background: var(--success); color: white; border: none; border-radius: var(--radius-sm); padding: 8px 14px; font-size: 14px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; flex-shrink: 0; }
+  .dd-confirm-cancel { background: none; border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 14px; font-family: Georgia, serif; color: var(--muted); cursor: pointer; flex-shrink: 0; }
   .var-row { display: flex; align-items: center; padding: 13px 18px; border-bottom: 1px solid var(--border); gap: 12px; }
   .var-row:last-child { border-bottom: none; }
   .var-label { flex: 1; font-size: 15px; color: var(--text); line-height: 1.3; }
@@ -245,7 +250,20 @@
   .dash-metric-val.red { color: var(--danger); }
   .dash-metric-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
-  /* ── Settings ── */
+  /* ── Claude chat ── */
+  .chat-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; max-height: 45vh; overflow-y: auto; padding-right: 4px; }
+  .chat-bubble { padding: 12px 14px; border-radius: var(--radius); font-size: 15px; line-height: 1.6; max-width: 92%; }
+  .chat-bubble.user { background: var(--navy); color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
+  .chat-bubble.claude { background: var(--bg); color: var(--text); align-self: flex-start; border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .chat-bubble.loading { color: var(--muted); font-style: italic; }
+  .chat-quick-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .chat-quick-btn { padding: 11px 10px; font-size: 14px; font-family: Georgia, serif; background: var(--bg); border: 1.5px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; color: var(--text); text-align: left; line-height: 1.3; }
+  .chat-quick-btn:active { background: var(--border); }
+  .chat-input-row { display: flex; gap: 8px; }
+  .chat-input { flex: 1; font-size: 15px; font-family: Georgia, serif; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
+  .chat-input:focus { outline: none; border-color: var(--gold); }
+  .chat-send-btn { background: var(--navy); color: white; border: none; border-radius: var(--radius-sm); padding: 10px 16px; font-size: 15px; font-family: Georgia, serif; cursor: pointer; white-space: nowrap; }
+  .chat-send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .settings-group { margin-bottom: 20px; }
   .settings-group-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 10px; padding: 0 2px; }
   .settings-row { display: flex; align-items: center; padding: 13px 16px; background: var(--bg); border-radius: var(--radius-sm); margin-bottom: 8px; gap: 12px; cursor: pointer; border: 1px solid var(--border); }
@@ -296,6 +314,7 @@
     <div class="header-btns">
       <button class="hdr-btn" onclick="openHistory()">📅 History</button>
       <button class="hdr-btn" onclick="openSettingsExport()">📊 Export</button>
+      <button class="hdr-btn" style="background:var(--gold);color:var(--navy);font-weight:bold;" onclick="openAskClaude()">✨ Ask</button>
       <button class="hdr-btn" onclick="openPinGate()" style="font-size:18px;padding:9px 11px;">⚙️</button>
       <button class="scan-btn" onclick="openScan()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>Scan
@@ -367,8 +386,12 @@
 
   <!-- Tip -->
   <div class="tip-box normal" id="tip-box" style="display:none">
-    <div class="tip-label" id="tip-label">💡 Tip</div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
+      <div class="tip-label" id="tip-label">💡 Tip</div>
+      <button onclick="document.getElementById('tip-box').style.display='none'" style="background:none;border:none;color:var(--muted);font-size:18px;cursor:pointer;padding:0;line-height:1;">×</button>
+    </div>
     <div class="tip-text" id="tip-text"></div>
+    <button id="tip-more-btn" onclick="openAskClaudeWithContext()" style="display:none;margin-top:10px;background:none;border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:7px 14px;font-size:13px;font-family:Georgia,serif;color:var(--text);cursor:pointer;">Tell me more →</button>
   </div>
 
   <!-- INCOME -->
@@ -635,6 +658,29 @@
   </div>
 </div>
 
+<!-- Ask Claude -->
+<div class="modal-overlay" id="ask-claude-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <div class="modal-title" style="margin-bottom:0;">✨ Ask Claude</div>
+      <button onclick="closeAskClaude()" style="background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer;padding:0;">×</button>
+    </div>
+    <div class="modal-sub" id="ask-claude-sub">I know your budget. Ask me anything about it.</div>
+    <div class="chat-wrap" id="chat-wrap"></div>
+    <div class="chat-quick-btns" id="chat-quick-btns">
+      <button class="chat-quick-btn" onclick="sendQuick('How am I doing this month?')">📊 How am I doing this month?</button>
+      <button class="chat-quick-btn" onclick="sendQuick('Where am I spending the most?')">🔍 Where am I spending the most?</button>
+      <button class="chat-quick-btn" onclick="sendQuick('Can I afford something extra this month?')">💸 Can I afford something extra?</button>
+      <button class="chat-quick-btn" onclick="sendQuick('What should I watch out for?')">⚠️ What should I watch out for?</button>
+    </div>
+    <div class="chat-input-row">
+      <input class="chat-input" type="text" id="chat-input" placeholder="Or type your own question..." onkeydown="if(event.key==='Enter') sendChat()">
+      <button class="chat-send-btn" id="chat-send-btn" onclick="sendChat()">Send</button>
+    </div>
+  </div>
+</div>
+
 <!-- Scan -->
 <div class="modal-overlay" id="scan-modal">
   <div class="modal">
@@ -868,6 +914,11 @@
 
     <div class="settings-group">
       <div class="settings-group-title">Security</div>
+      <div class="settings-row" onclick="openSettingsApiKey()">
+        <span class="settings-row-icon">🔑</span>
+        <div class="settings-row-text"><div class="settings-row-label">API Key (for AI features)</div><div class="settings-row-sub" id="apikey-status">Not set — AI tips and Ask Claude will not work</div></div>
+        <span class="settings-row-arrow">›</span>
+      </div>
       <div class="settings-row" onclick="openSettingsChangePin()">
         <span class="settings-row-icon">🔐</span>
         <div class="settings-row-text"><div class="settings-row-label">Change PIN</div><div class="settings-row-sub">Update the 4-digit settings PIN</div></div>
@@ -1011,7 +1062,23 @@
   </div>
 </div>
 
-<!-- ── Settings: change PIN ── -->
+<!-- API Key modal -->
+<div class="modal-overlay" id="s-apikey-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">API Key</div>
+    <div class="modal-sub">Enter the Anthropic API key to enable AI features (Ask Claude and smart tips). The key is stored only on this device and never shared. Get a key at console.anthropic.com — set a spending limit of $5/month.</div>
+    <label class="modal-label">API Key (starts with sk-ant-)</label>
+    <input class="sfield" type="password" id="sd-apikey" placeholder="sk-ant-..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+    <div id="apikey-test-result" style="font-size:13px;min-height:18px;margin-bottom:12px;"></div>
+    <button class="modal-btn primary" onclick="saveApiKey()">Save Key</button>
+    <button class="modal-btn secondary" onclick="testApiKey()" style="background:var(--bg);color:var(--navy);border:1.5px solid var(--navy);">Test Connection</button>
+    <button class="modal-btn secondary" onclick="clearApiKey()">Remove Key</button>
+    <button class="modal-btn secondary" onclick="closeSubSettings('s-apikey-modal')">Cancel</button>
+  </div>
+</div>
+
+<!-- Change PIN modal -->
 <div class="modal-overlay" id="s-pin-modal">
   <div class="modal">
     <div class="modal-handle"></div>
@@ -1169,18 +1236,47 @@ function addIncomeEntry(id) {
   var entryEl = document.getElementById('ientry-'+id);
   var amt = parseFloat(entryEl.value) || 0;
   if (amt <= 0) { showToast('Enter an amount first'); return; }
+  // Show inline confirm row
+  var logEl = document.getElementById('ilog-'+id);
+  var ddRow = logEl ? logEl.parentElement : null;
+  if (!ddRow) { confirmIncome(id, amt, todayLabel()); return; }
+  var existing = ddRow.querySelector('.dd-confirm-row');
+  if (existing) existing.remove();
+  var confirmDiv = document.createElement('div');
+  confirmDiv.className = 'dd-confirm-row';
+  confirmDiv.id = 'iconfirm-row-'+id;
+  confirmDiv.innerHTML =
+    '<span class="dd-confirm-label">+'+fmt(amt)+'</span>'+
+    '<span class="dd-confirm-label" style="color:var(--muted);">on</span>'+
+    '<input class="dd-confirm-date" type="date" id="iconfirm-date-'+id+'" value="'+todayISO()+'">'+
+    '<button class="dd-confirm-ok" onclick="confirmIncome(\''+id+'\','+amt+')">✓</button>'+
+    '<button class="dd-confirm-cancel" onclick="cancelIncomeConfirm(\''+id+'\')">✕</button>';
+  ddRow.appendChild(confirmDiv);
+  confirmDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function confirmIncome(id, amt) {
+  var dateInput = document.getElementById('iconfirm-date-'+id);
+  var dateLabel = dateInput ? isoToLabel(dateInput.value) : todayLabel();
   var storeEl = document.getElementById(id);
   if (storeEl) {
     storeEl.value = Math.round(((parseFloat(storeEl.value)||0) + amt) * 100) / 100;
   }
   var log = getIncomeLog();
   if (!log[id]) log[id] = [];
-  log[id].push({ amt: amt, date: todayLabel() });
+  log[id].push({ amt: amt, date: dateLabel });
   saveIncomeLog(log);
-  entryEl.value = '';
+  var entryEl = document.getElementById('ientry-'+id);
+  if (entryEl) entryEl.value = '';
+  cancelIncomeConfirm(id);
   renderIncomeLog(id);
   save(); update();
-  showToast('+' + fmt(amt) + ' added to income');
+  showToast('+' + fmt(amt) + ' added to income · ' + dateLabel);
+}
+
+function cancelIncomeConfirm(id) {
+  var row = document.getElementById('iconfirm-row-'+id);
+  if (row) row.remove();
 }
 
 function undoIncomeEntry(id) {
@@ -1240,23 +1336,63 @@ function todayLabel() {
   var d = new Date();
   return (d.getMonth()+1) + '/' + d.getDate();
 }
+function todayISO() {
+  var d = new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function isoToLabel(iso) {
+  if (!iso) return todayLabel();
+  var parts = iso.split('-');
+  return parseInt(parts[1]) + '/' + parseInt(parts[2]);
+}
 
 function addExpense(id) {
   var entryEl = document.getElementById('entry-'+id);
   var amt = parseFloat(entryEl.value) || 0;
   if (amt <= 0) { showToast('Enter an amount first'); return; }
+  // Show inline confirm row
+  var logEl = document.getElementById('log-'+id);
+  var ddRow = logEl ? logEl.parentElement : null;
+  if (!ddRow) { confirmExpense(id, amt, todayLabel()); return; }
+  // Remove any existing confirm row
+  var existing = ddRow.querySelector('.dd-confirm-row');
+  if (existing) existing.remove();
+  var confirmDiv = document.createElement('div');
+  confirmDiv.className = 'dd-confirm-row';
+  confirmDiv.id = 'confirm-row-'+id;
+  confirmDiv.innerHTML =
+    '<span class="dd-confirm-label">'+fmt(amt)+'</span>'+
+    '<span class="dd-confirm-label" style="color:var(--muted);">on</span>'+
+    '<input class="dd-confirm-date" type="date" id="confirm-date-'+id+'" value="'+todayISO()+'">'+
+    '<button class="dd-confirm-ok" onclick="confirmExpense(\''+id+'\','+amt+')">✓</button>'+
+    '<button class="dd-confirm-cancel" onclick="cancelConfirm(\''+id+'\')">✕</button>';
+  ddRow.appendChild(confirmDiv);
+  // Scroll into view
+  confirmDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function confirmExpense(id, amt) {
+  var dateInput = document.getElementById('confirm-date-'+id);
+  var dateLabel = dateInput ? isoToLabel(dateInput.value) : todayLabel();
   var storeEl = document.getElementById('s-'+id);
   if (storeEl) {
     storeEl.value = Math.round(((parseFloat(storeEl.value)||0) + amt) * 100) / 100;
   }
   var log = getEntryLog();
   if (!log[id]) log[id] = [];
-  log[id].push({ amt: amt, date: todayLabel() });
+  log[id].push({ amt: amt, date: dateLabel });
   saveEntryLog(log);
-  entryEl.value = '';
+  var entryEl = document.getElementById('entry-'+id);
+  if (entryEl) entryEl.value = '';
+  cancelConfirm(id);
   renderEntryLog(id);
   save(); update();
-  showToast('+' + fmt(amt) + ' added to ' + (categoryMap[id]||id));
+  showToast('+' + fmt(amt) + ' added to ' + (categoryMap[id]||id) + ' · ' + dateLabel);
+}
+
+function cancelConfirm(id) {
+  var row = document.getElementById('confirm-row-'+id);
+  if (row) row.remove();
 }
 
 function undoExpense(id) {
@@ -1269,7 +1405,6 @@ function undoExpense(id) {
   if (storeEl) {
     storeEl.value = Math.max(0, Math.round(((parseFloat(storeEl.value)||0) - lastAmt) * 100) / 100);
   }
-  renderEntryLog(id);
   renderEntryLog(id);
   save(); update();
   showToast('↩ Removed ' + fmt(lastAmt) + ' from ' + (categoryMap[id]||id));
@@ -1425,19 +1560,30 @@ function update() {
   else { affordEl.textContent = 'Not right now — over budget by ' + fmt(Math.abs(remaining)) + ' before cleanup is added.'; affordEl.className = 'afford-a red'; }
 
   // Tip
-  var tipBox = document.getElementById('tip-box');
-  var tipText = document.getElementById('tip-text');
-  var tipLabel = document.getElementById('tip-label');
-  if (pct >= 90) {
-    tipBox.style.display = 'block'; tipBox.className = 'tip-box urgent'; tipLabel.textContent = '🚨 Warning';
-    tipText.textContent = pct >= 100 ? 'Spending exceeds income this month. Cut optional expenses now — dining, clothing, or entertainment — before the month ends.' : 'Over 90% of income is committed. Very little room for unexpected bills. Reduce optional spending immediately.';
-  } else if (pct > 80) {
-    tipBox.style.display = 'block'; tipBox.className = 'tip-box normal'; tipLabel.textContent = '💡 Tip';
-    tipText.textContent = 'Getting close to the limit. Keep optional spending low for the rest of the month.';
-  } else if (savings <= 100 && remaining > 150) {
-    tipBox.style.display = 'block'; tipBox.className = 'tip-box normal'; tipLabel.textContent = '💡 Tip';
-    tipText.textContent = 'Room left over — consider increasing the savings buffer for doctor visits or car repairs.';
-  } else { tipBox.style.display = 'none'; }
+  // Proactive Claude tips — trigger based on spending thresholds
+  var overBudgetCats = variableSliders.concat(charitySliders).concat(optionalSliders).filter(function(id){
+    var spent = parseFloat(document.getElementById('s-'+id).value)||0;
+    var budget = VAR_DEFAULTS[id]||0;
+    return budget > 0 && spent > budget;
+  });
+
+  if (pct >= 95) {
+    triggerProactiveTip('urgent', 'Sophia has spent '+pct+'% of her income this month with $'+Math.round(Math.abs(remaining))+' '+(remaining<0?'over budget':'left). Give her a brief, warm but urgent note about reducing optional spending. 2-3 sentences max.'));
+  } else if (pct >= 85) {
+    triggerProactiveTip('warning', 'Sophia has spent '+pct+'% of her income this month. Give her a brief, friendly heads-up to be careful with the rest of her spending. 1-2 sentences max.');
+  } else if (overBudgetCats.length > 0) {
+    var catName = categoryMap[overBudgetCats[0]] || overBudgetCats[0];
+    triggerProactiveTip('overcat-'+overBudgetCats[0], 'Sophia has gone over her budget for '+catName+' this month. Give her a brief, warm note about this specific category. 1-2 sentences max.');
+  } else if (remaining > 300 && savings <= 100) {
+    triggerProactiveTip('surplus', 'Sophia has $'+Math.round(remaining)+' left over this month and her savings buffer is low. Give her a brief, encouraging note about putting some aside. 1-2 sentences max.');
+  } else if (pct < 85) {
+    // Clear tip if situation has improved
+    var tipBox = document.getElementById('tip-box');
+    if (tipBox && lastProactiveTrigger !== '') {
+      lastProactiveTrigger = '';
+      tipBox.style.display = 'none';
+    }
+  }
 
   // Update irregular income running totals display
   ['i-house','i-chanting','i-editing'].forEach(function(id){
@@ -2022,6 +2168,192 @@ function renderProjection(history, avgLeft) {
   text.textContent = msg;
 }
 
+// ── Claude Chat ───────────────────────────────────────────────────────
+var chatHistory = [];
+var lastProactiveTrigger = '';
+
+function getBudgetContext() {
+  var income = incomeIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
+  var stewardship = Math.ceil(income * 0.04 / 10) * 10;
+  var fixedBase = fixedIds.reduce(function(a,id){ return a+(parseFloat(document.getElementById(id).value)||0); }, 0);
+  var fixed = fixedBase + stewardship;
+  var allVarIds = variableSliders.concat(charitySliders).concat(optionalSliders);
+  var varEss = variableSliders.reduce(function(a,id){ return a+(parseFloat(document.getElementById('s-'+id).value)||0); }, 0);
+  var charityTotal = charitySliders.reduce(function(a,id){ var el=document.getElementById('s-'+id); return a+(el?parseFloat(el.value)||0:0); }, 0);
+  var optional = optionalSliders.reduce(function(a,id){ return a+(parseFloat(document.getElementById('s-'+id).value)||0); }, 0);
+  var savings = parseFloat(document.getElementById('s-buffer').value)||0;
+  var goalsMonthly = getGoalsMonthlyTotal();
+  var total = fixed + varEss + charityTotal + optional + savings + goalsMonthly;
+  var remaining = income - total;
+  var pct = income > 0 ? Math.round(total/income*100) : 0;
+  var rollover = getRollover();
+
+  // Build category breakdown
+  var catLines = [];
+  allVarIds.forEach(function(id){
+    var spent = parseFloat(document.getElementById('s-'+id).value)||0;
+    var budget = VAR_DEFAULTS[id]||0;
+    if (spent > 0 || budget > 0) {
+      catLines.push((categoryMap[id]||id)+': spent $'+Math.round(spent)+(budget>0?' of $'+Math.round(budget)+' budgeted':''));
+    }
+  });
+
+  var now = new Date();
+  var monthLabel = monthNames[now.getMonth()]+' '+now.getFullYear();
+
+  return 'Sophia\'s budget context for '+monthLabel+':\n'+
+    '- Monthly income: $'+Math.round(income)+'\n'+
+    '- Fixed expenses: $'+Math.round(fixed)+'\n'+
+    '- Total spent so far: $'+Math.round(total)+' ('+pct+'% of income)\n'+
+    '- Left over this month: '+(remaining>=0?'$'+Math.round(remaining):'-$'+Math.round(Math.abs(remaining)))+'\n'+
+    '- Running balance (carry-forward): '+(rollover>=0?'$'+Math.round(rollover):'-$'+Math.round(Math.abs(rollover)))+'\n'+
+    '- Variable spending breakdown:\n  '+catLines.join('\n  ')+'\n'+
+    '- Savings buffer set aside: $'+Math.round(savings)+'\n'+
+    '- Large goals contributions this month: $'+Math.round(goalsMonthly);
+}
+
+function getSystemPrompt() {
+  return 'You are a warm, encouraging budget assistant for Sophia, an older woman managing her personal finances. '+
+    'You speak to her like a knowledgeable, caring family friend — never condescending, always supportive. '+
+    'Keep responses concise and clear — she reads on a small phone screen. Use plain language, no jargon. '+
+    'When a question can be answered simply, answer it simply. When the situation warrants a follow-up question, ask one (only one). '+
+    'Always ground your response in her actual budget numbers provided in the context. '+
+    'Never lecture or repeat the same advice more than once in a conversation. '+
+    'If she is doing well, celebrate it genuinely. If there is a concern, be honest but gentle.\n\n'+
+    getBudgetContext();
+}
+
+function openAskClaude() {
+  chatHistory = [];
+  document.getElementById('chat-wrap').innerHTML = '';
+  document.getElementById('chat-quick-btns').style.display = 'grid';
+  document.getElementById('ask-claude-sub').textContent = 'I know your budget. Ask me anything about it.';
+  document.getElementById('chat-input').value = '';
+  document.getElementById('ask-claude-modal').classList.add('open');
+}
+
+function openAskClaudeWithContext() {
+  var tipText = document.getElementById('tip-text').textContent;
+  openAskClaude();
+  if (tipText) {
+    setTimeout(function(){
+      sendQuick('Can you tell me more about this: ' + tipText);
+    }, 300);
+  }
+}
+
+function closeAskClaude() { document.getElementById('ask-claude-modal').classList.remove('open'); }
+
+function sendQuick(text) {
+  document.getElementById('chat-quick-btns').style.display = 'none';
+  sendMessage(text);
+}
+
+function sendChat() {
+  var input = document.getElementById('chat-input');
+  var text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  document.getElementById('chat-quick-btns').style.display = 'none';
+  sendMessage(text);
+}
+
+function addBubble(text, role) {
+  var wrap = document.getElementById('chat-wrap');
+  var div = document.createElement('div');
+  div.className = 'chat-bubble ' + role;
+  div.textContent = text;
+  wrap.appendChild(div);
+  wrap.scrollTop = wrap.scrollHeight;
+  return div;
+}
+
+function sendMessage(userText) {
+  if (!getApiKey()) {
+    addBubble('No API key set yet. Please ask Pericles to add the API key in Settings → API Key.', 'claude');
+    return;
+  }
+  addBubble(userText, 'user');
+  chatHistory.push({ role: 'user', content: userText });
+  var loadingBubble = addBubble('Thinking...', 'claude loading');
+  document.getElementById('chat-send-btn').disabled = true;
+
+  var messages = chatHistory.map(function(m){ return { role: m.role, content: m.content }; });
+
+  fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: getApiHeaders(),
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 1000,
+      system: getSystemPrompt(),
+      messages: messages
+    })
+  })
+  .then(function(r){ return r.json(); })
+  .then(function(data) {
+    var reply = (data.content && data.content[0] && data.content[0].text) || 'Sorry, I couldn\'t get a response. Please try again.';
+    loadingBubble.textContent = reply;
+    loadingBubble.className = 'chat-bubble claude';
+    chatHistory.push({ role: 'assistant', content: reply });
+    document.getElementById('chat-send-btn').disabled = false;
+    document.getElementById('chat-wrap').scrollTop = document.getElementById('chat-wrap').scrollHeight;
+  })
+  .catch(function() {
+    loadingBubble.textContent = 'Something went wrong. Please check your connection and try again.';
+    loadingBubble.className = 'chat-bubble claude';
+    document.getElementById('chat-send-btn').disabled = false;
+  });
+}
+
+// Proactive Claude tip — replaces static tips
+var proactiveTimer = null;
+function triggerProactiveTip(trigger, context) {
+  if (trigger === lastProactiveTrigger) return; // Don't repeat same trigger
+  lastProactiveTrigger = trigger;
+  clearTimeout(proactiveTimer);
+  proactiveTimer = setTimeout(function() {
+    if (!getApiKey()) return; // Silently skip if no key set
+    var tipBox = document.getElementById('tip-box');
+    var tipText = document.getElementById('tip-text');
+    var tipLabel = document.getElementById('tip-label');
+    var tipMoreBtn = document.getElementById('tip-more-btn');
+
+    tipText.textContent = 'Thinking...';
+    tipBox.style.display = 'block';
+    tipBox.className = 'tip-box normal';
+    tipLabel.textContent = '✨ Claude';
+    tipMoreBtn.style.display = 'none';
+
+    fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: getApiHeaders(),
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 120,
+        system: getSystemPrompt(),
+        messages: [{ role: 'user', content: context }]
+      })
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(data) {
+      var reply = (data.content && data.content[0] && data.content[0].text) || '';
+      if (!reply) { tipBox.style.display = 'none'; return; }
+      tipText.textContent = reply;
+      tipMoreBtn.style.display = 'block';
+      if (trigger === 'urgent') {
+        tipBox.className = 'tip-box urgent';
+        tipLabel.textContent = '🚨 Claude';
+      }
+      var settings = getSettings();
+      if (settings.showTips === false) tipBox.style.display = 'none';
+    })
+    .catch(function() {
+      tipBox.style.display = 'none';
+    });
+  }, 1500); // Debounce — only fires after 1.5s of no changes
+}
+
 // ── Scan ──────────────────────────────────────────────────────────────
 function openScan() {
   document.getElementById('scan-modal').classList.add('open');
@@ -2045,7 +2377,7 @@ function analyzeReceipt(base64,mimeType) {
   document.getElementById('spinner').style.display='block';
   ['scan-result','apply-btn'].forEach(function(id){document.getElementById(id).style.display='none';});
   var catList=Object.keys(categoryMap).map(function(k){return k+'('+categoryMap[k]+')';}).join(', ');
-  fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},
+  fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:getApiHeaders(),
     body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,messages:[{role:'user',content:[
       {type:'image',source:{type:'base64',media_type:mimeType,data:base64}},
       {type:'text',text:'Analyze this receipt and identify each line item and cost. Suggest the best category from: '+catList+'. Return ONLY a JSON array: [{"item":"desc","amount":12.50,"category":"groceries"}]. If unreadable return [].'}
@@ -2088,6 +2420,18 @@ function applyConfirmed() {
 // ── Settings JS ───────────────────────────────────────────────────────
 var PIN_KEY = 'sophias_pin_v1';
 var SETTINGS_KEY = 'sophias_settings_v1';
+var API_KEY_KEY = 'sophias_apikey_v1';
+
+function getApiKey() { try { return localStorage.getItem(API_KEY_KEY)||''; } catch(e){ return ''; } }
+function setApiKey(k) { try { localStorage.setItem(API_KEY_KEY, k); } catch(e){} }
+function getApiHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'x-api-key': getApiKey(),
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true'
+  };
+}
 var MEMO_KEY = 'sophias_memo_v1';
 var CONTACT_KEY = 'sophias_contact_v1';
 var LIMITS_KEY = 'sophias_limits_v1';
@@ -2132,7 +2476,7 @@ function pinClear() {
 }
 
 // Settings main
-function openSettings() { document.getElementById('settings-modal').classList.add('open'); applyToggles(); }
+function openSettings() { document.getElementById('settings-modal').classList.add('open'); applyToggles(); updateApiKeyStatus(); }
 function closeSettings() { document.getElementById('settings-modal').classList.remove('open'); }
 function closeSubSettings(id) { document.getElementById(id).classList.remove('open'); }
 function openSubSettings(id) { document.getElementById(id).classList.add('open'); }
@@ -2442,6 +2786,74 @@ function saveContact() {
   closeSubSettings('s-contact-modal'); showToast('Contact saved');
 }
 
+// API Key
+function openSettingsApiKey() {
+  var current = getApiKey();
+  document.getElementById('sd-apikey').value = current ? current : '';
+  document.getElementById('apikey-test-result').textContent = '';
+  document.getElementById('apikey-test-result').style.color = '';
+  document.getElementById('settings-modal').classList.remove('open');
+  document.getElementById('s-apikey-modal').style.zIndex = '300';
+  openSubSettings('s-apikey-modal');
+  updateApiKeyStatus();
+}
+
+function saveApiKey() {
+  var key = document.getElementById('sd-apikey').value.trim();
+  if (key && !key.startsWith('sk-ant-')) {
+    document.getElementById('apikey-test-result').textContent = 'Key should start with sk-ant-';
+    document.getElementById('apikey-test-result').style.color = 'var(--danger)';
+    return;
+  }
+  setApiKey(key);
+  updateApiKeyStatus();
+  closeSubSettings('s-apikey-modal');
+  document.getElementById('settings-modal').classList.add('open');
+  showToast(key ? '✓ API key saved' : 'API key removed');
+}
+
+function clearApiKey() {
+  setApiKey('');
+  document.getElementById('sd-apikey').value = '';
+  document.getElementById('apikey-test-result').textContent = 'Key removed.';
+  document.getElementById('apikey-test-result').style.color = 'var(--muted)';
+  updateApiKeyStatus();
+}
+
+function testApiKey() {
+  var key = document.getElementById('sd-apikey').value.trim();
+  if (!key) { document.getElementById('apikey-test-result').textContent = 'Enter a key first.'; document.getElementById('apikey-test-result').style.color = 'var(--danger)'; return; }
+  var resultEl = document.getElementById('apikey-test-result');
+  resultEl.textContent = 'Testing...'; resultEl.style.color = 'var(--muted)';
+  fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 10, messages: [{ role: 'user', content: 'Hi' }] })
+  })
+  .then(function(r){ return r.json(); })
+  .then(function(data) {
+    if (data.content && data.content[0]) {
+      resultEl.textContent = '✓ Connection successful — AI features are ready.';
+      resultEl.style.color = 'var(--success)';
+    } else if (data.error) {
+      resultEl.textContent = '✗ ' + (data.error.message || 'Invalid key');
+      resultEl.style.color = 'var(--danger)';
+    }
+  })
+  .catch(function() {
+    resultEl.textContent = '✗ Could not connect. Check internet connection.';
+    resultEl.style.color = 'var(--danger)';
+  });
+}
+
+function updateApiKeyStatus() {
+  var el = document.getElementById('apikey-status');
+  if (!el) return;
+  var key = getApiKey();
+  el.textContent = key ? '✓ Key set — AI features enabled' : 'Not set — AI tips and Ask Claude will not work';
+  el.style.color = key ? 'var(--success)' : '';
+}
+
 // Change PIN
 function openSettingsChangePin() {
   document.getElementById('sd-newpin').value=''; document.getElementById('sd-newpin2').value='';
@@ -2466,7 +2878,7 @@ function settingsClearAll() {
     if (!confirm('This will erase ALL budget data, history, and settings. Are you absolutely sure?')) return;
   }
   if (!confirm('Final confirmation: everything will be deleted and cannot be recovered. Continue?')) return;
-  var keys = [STORE_KEY,HISTORY_KEY,FUNDS_KEY,ROLLOVER_KEY,PIN_KEY,SETTINGS_KEY,MEMO_KEY,CONTACT_KEY,LIMITS_KEY,TRIP_KEY,ENTRY_LOG_KEY,INCOME_LOG_KEY,GOALS_MONTHLY_KEY,'sophias_vardefaults_v1'];
+  var keys = [STORE_KEY,HISTORY_KEY,FUNDS_KEY,ROLLOVER_KEY,PIN_KEY,SETTINGS_KEY,MEMO_KEY,CONTACT_KEY,LIMITS_KEY,TRIP_KEY,ENTRY_LOG_KEY,INCOME_LOG_KEY,GOALS_MONTHLY_KEY,API_KEY_KEY,'sophias_vardefaults_v1'];
   keys.forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} });
   closeSettings(); location.reload();
 }
