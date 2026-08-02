@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Sophia's Budget · v1.7-CAMSCAN · Last updated: August 2026 -->
+<!-- Sophia's Budget · v1.8-HISTCTX · Last updated: August 2026 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1141,7 +1141,7 @@
 
 <script>
 // ── Constants ─────────────────────────────────────────────────────────
-var APP_VERSION = 'v1.7-CAMSCAN';
+var APP_VERSION = 'v1.8-HISTCTX';
 
 var STORE_KEY = 'sophias_budget_v2';
 var HISTORY_KEY = 'sophias_history_v1';
@@ -2187,18 +2187,101 @@ function getBudgetContext() {
   var pct = income > 0 ? Math.round(total/income*100) : 0;
   var rollover = getRollover();
 
-  // Build category breakdown
+  // Build current month category breakdown
   var catLines = [];
   allVarIds.forEach(function(id){
     var spent = parseFloat(document.getElementById('s-'+id).value)||0;
     var budget = VAR_DEFAULTS[id]||0;
     if (spent > 0 || budget > 0) {
-      catLines.push((categoryMap[id]||id)+': spent $'+Math.round(spent)+(budget>0?' of $'+Math.round(budget)+' budgeted':''));
+      var over = budget > 0 && spent > budget ? ' (OVER by $'+Math.round(spent-budget)+')' : '';
+      catLines.push((categoryMap[id]||id)+': spent $'+Math.round(spent)+(budget>0?' of $'+Math.round(budget)+' budgeted':'')+over);
     }
   });
 
   var now = new Date();
   var monthLabel = monthNames[now.getMonth()]+' '+now.getFullYear();
+
+  // Build historical summary — last 6 months
+  var history = getHistory();
+  var historySummary = '';
+  if (history.length > 0) {
+    var recent = history.slice(0, 6).reverse(); // oldest first, up to 6 months
+    var n = recent.length;
+
+    // Overall stats
+    var avgLeft = Math.round(recent.reduce(function(a,m){ return a+m.remaining; },0)/n);
+    var avgIncome = Math.round(recent.reduce(function(a,m){ return a+m.income; },0)/n);
+    var avgSpent = Math.round(recent.reduce(function(a,m){ return a+m.total; },0)/n);
+    var bestMonth = recent.reduce(function(a,m){ return m.remaining>a.remaining?m:a; }, recent[0]);
+    var worstMonth = recent.reduce(function(a,m){ return m.remaining<a.remaining?m:a; }, recent[0]);
+
+    // Running balance trajectory
+    var firstLeft = recent[0].remaining;
+    var lastLeft = recent[n-1].remaining;
+    var trajectory = lastLeft > firstLeft + 50 ? 'improving' : lastLeft < firstLeft - 50 ? 'declining' : 'stable';
+
+    historySummary = '\n\nHistorical summary (last '+n+' months):\n'+
+      '- Average monthly income: $'+avgIncome+'\n'+
+      '- Average monthly spending: $'+avgSpent+'\n'+
+      '- Average left over per month: '+(avgLeft>=0?'$'+avgLeft:'-$'+Math.abs(avgLeft))+'\n'+
+      '- Best month: '+bestMonth.label+' ($'+Math.round(bestMonth.remaining)+' left over)\n'+
+      '- Most challenging month: '+worstMonth.label+' ('+(worstMonth.remaining>=0?'$'+Math.round(worstMonth.remaining)+' left over':'-$'+Math.round(Math.abs(worstMonth.remaining))+' over budget')+')\n'+
+      '- Overall trend: left-over amount is '+trajectory+'\n';
+
+    // Month-by-month detail
+    historySummary += '\nMonth-by-month breakdown:\n';
+    recent.forEach(function(m) {
+      historySummary += m.label+': income $'+Math.round(m.income)+
+        ', fixed $'+Math.round(m.fixed)+
+        ', variable $'+Math.round(m.variable)+
+        ', donations $'+Math.round(m.charity||0)+
+        ', optional $'+Math.round(m.optional)+
+        (m.goals>0?', goals $'+Math.round(m.goals):'')+
+        ', left over '+(m.remaining>=0?'$':'-$')+Math.round(Math.abs(m.remaining))+'\n';
+    });
+
+    // Per-category trends across months (any category with data)
+    historySummary += '\nPer-category spending history:\n';
+    allVarIds.forEach(function(id){
+      var monthlyAmounts = recent.map(function(m){ return m.cats ? (m.cats[id]||0) : null; });
+      var hasData = monthlyAmounts.some(function(v){ return v !== null && v > 0; });
+      if (!hasData) return;
+      var budget = VAR_DEFAULTS[id]||0;
+      var catName = categoryMap[id]||id;
+      var avgCat = Math.round(monthlyAmounts.reduce(function(a,v){ return a+(v||0); },0)/n);
+      var overMonths = monthlyAmounts.filter(function(v,i){ return budget>0 && (v||0)>budget; }).length;
+      var trend = '';
+      if (n >= 3) {
+        var firstHalf = monthlyAmounts.slice(0, Math.floor(n/2)).reduce(function(a,v){ return a+(v||0); },0);
+        var secondHalf = monthlyAmounts.slice(Math.floor(n/2)).reduce(function(a,v){ return a+(v||0); },0);
+        if (secondHalf > firstHalf * 1.15) trend = ', trending up';
+        else if (secondHalf < firstHalf * 0.85) trend = ', trending down';
+      }
+      historySummary += '- '+catName+': avg $'+avgCat+(budget>0?' (budget $'+budget+')':'')+
+        (overMonths>0?' — over budget '+overMonths+' of '+n+' months':'')+trend+
+        ' ['+monthlyAmounts.map(function(v,i){ return recent[i].label.split(' ')[0]+': $'+(v||0); }).join(', ')+']\n';
+    });
+
+    // Chronic overspend summary
+    var overCounts = {};
+    recent.forEach(function(m){
+      if (!m.cats) return;
+      allVarIds.forEach(function(id){
+        var spent = m.cats[id]||0;
+        var budget = VAR_DEFAULTS[id]||0;
+        if (budget > 0 && spent > budget) overCounts[id] = (overCounts[id]||0) + 1;
+      });
+    });
+    var chronic = Object.keys(overCounts).filter(function(id){ return overCounts[id] >= 2; });
+    if (chronic.length > 0) {
+      historySummary += '\nConsistently over budget: '+chronic.map(function(id){
+        return (categoryMap[id]||id)+' ('+overCounts[id]+' of '+n+' months)';
+      }).join(', ')+'\n';
+    }
+
+  } else {
+    historySummary = '\n\nNo prior month history available yet — this may be the first month of tracking.';
+  }
 
   return 'Sophia\'s budget context for '+monthLabel+':\n'+
     '- Monthly income: $'+Math.round(income)+'\n'+
@@ -2208,7 +2291,8 @@ function getBudgetContext() {
     '- Running balance (carry-forward): '+(rollover>=0?'$'+Math.round(rollover):'-$'+Math.round(Math.abs(rollover)))+'\n'+
     '- Variable spending breakdown:\n  '+catLines.join('\n  ')+'\n'+
     '- Savings buffer set aside: $'+Math.round(savings)+'\n'+
-    '- Large goals contributions this month: $'+Math.round(goalsMonthly);
+    '- Large goals contributions this month: $'+Math.round(goalsMonthly)+
+    historySummary;
 }
 
 function getSystemPrompt() {
