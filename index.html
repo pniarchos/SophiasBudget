@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Sophia's Budget · v1.6-XLSXCTL · Last updated: August 2026 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -90,14 +91,6 @@
   .rollover-val.red { color: var(--danger); }
   .rollover-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .rollover-edit-btn { background: var(--bg); border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 8px 14px; font-size: 14px; font-family: Georgia, serif; color: var(--text); cursor: pointer; white-space: nowrap; }
-
-  /* ── Afford box ── */
-  .afford-box { background: var(--card); border-radius: var(--radius); border: 1px solid var(--border); padding: 14px 18px; margin-bottom: 14px; }
-  .afford-q { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 7px; }
-  .afford-a { font-size: 15px; line-height: 1.55; }
-  .afford-a.green { color: var(--success); }
-  .afford-a.amber { color: var(--warning); }
-  .afford-a.red { color: var(--danger); }
 
   /* ── Tip box ── */
   .tip-box { border-radius: var(--radius); padding: 14px 16px; margin-bottom: 14px; }
@@ -382,11 +375,6 @@
   </div>
 
   <!-- Afford -->
-  <div class="afford-box" id="afford-box">
-    <div class="afford-q">💡 Can Sophia afford weekly light cleanup ($140/mo)?</div>
-    <div class="afford-a" id="afford-ans">Calculating...</div>
-  </div>
-
   <!-- Tip -->
   <div class="tip-box normal" id="tip-box" style="display:none">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
@@ -899,7 +887,7 @@
       <div class="settings-group-title">Display & Guidance</div>
       <div class="settings-row" onclick="openSettingsToggles()">
         <span class="settings-row-icon">👁️</span>
-        <div class="settings-row-text"><div class="settings-row-label">Show / hide sections</div><div class="settings-row-sub">Toggle the cleanup question, tip box, and other guidance</div></div>
+        <div class="settings-row-text"><div class="settings-row-label">Show / hide sections</div><div class="settings-row-sub">Toggle the tip box and running balance card</div></div>
         <span class="settings-row-arrow">›</span>
       </div>
       <div class="settings-row" onclick="openSettingsMemo()">
@@ -1031,7 +1019,6 @@
     <div class="modal-title">Show / Hide Sections</div>
     <div class="modal-sub">Turn off sections that aren't needed right now.</div>
     <div style="padding: 4px 0;">
-      <div class="stoggle-row"><span class="stoggle-label">Cleanup question</span><label class="stoggle"><input type="checkbox" id="tog-cleanup" onchange="saveToggles()"><span class="stoggle-slider"></span></label></div>
       <div class="stoggle-row"><span class="stoggle-label">Tip / warning box</span><label class="stoggle"><input type="checkbox" id="tog-tips" onchange="saveToggles()"><span class="stoggle-slider"></span></label></div>
       <div class="stoggle-row"><span class="stoggle-label">Running balance card</span><label class="stoggle"><input type="checkbox" id="tog-rollover" onchange="saveToggles()"><span class="stoggle-slider"></span></label></div>
     </div>
@@ -1561,12 +1548,6 @@ function update() {
   document.getElementById('spend-pct').textContent = pct + '% of income spent this month';
 
   updateRolloverDisplay(income, total);
-
-  // Afford
-  var cleanup = 140; var affordEl = document.getElementById('afford-ans');
-  if (remaining >= cleanup) { affordEl.textContent = 'Yes — with ' + fmt(remaining) + ' left over, the $140/mo cleanup still leaves ' + fmt(remaining-cleanup) + ' to spare.'; affordEl.className = 'afford-a green'; }
-  else if (remaining > 0) { affordEl.textContent = 'Tight — only ' + fmt(remaining) + ' remaining. The $140/mo cleanup would need ' + fmt(cleanup-remaining) + ' more.'; affordEl.className = 'afford-a amber'; }
-  else { affordEl.textContent = 'Not right now — over budget by ' + fmt(Math.abs(remaining)) + ' before cleanup is added.'; affordEl.className = 'afford-a red'; }
 
   // Tip
   // Proactive Claude tips — trigger based on spending thresholds
@@ -2910,28 +2891,22 @@ function saveLimits() {
 // Toggles
 function saveToggles() {
   var s = getSettings();
-  s.showCleanup = document.getElementById('tog-cleanup').checked;
   s.showTips = document.getElementById('tog-tips').checked;
   s.showRollover = document.getElementById('tog-rollover').checked;
   saveSettings(s); applyToggles();
 }
 function applyToggles() {
   var s = getSettings();
-  var showCleanup = s.showCleanup !== false;
   var showTips = s.showTips !== false;
   var showRollover = s.showRollover !== false;
-  document.getElementById('afford-box') && (document.getElementById('afford-box').style.display = showCleanup ? '' : 'none');
   var tipBox = document.getElementById('tip-box');
   if (!showTips && tipBox) tipBox.style.display = 'none';
   document.getElementById('rollover-bar') && (document.getElementById('rollover-bar').style.display = showRollover ? '' : 'none');
-  // Sync toggle UI
-  var tc = document.getElementById('tog-cleanup'); if(tc) tc.checked = showCleanup;
   var tt = document.getElementById('tog-tips'); if(tt) tt.checked = showTips;
   var tr = document.getElementById('tog-rollover'); if(tr) tr.checked = showRollover;
 }
 function openSettingsToggles() {
   var s = getSettings();
-  document.getElementById('tog-cleanup').checked = s.showCleanup !== false;
   document.getElementById('tog-tips').checked = s.showTips !== false;
   document.getElementById('tog-rollover').checked = s.showRollover !== false;
   openSubSettings('s-toggles-modal');
