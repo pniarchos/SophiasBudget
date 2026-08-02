@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Sophia's Budget · v1.6-XLSXCTL · Last updated: August 2026 -->
+<!-- Sophia's Budget · v1.7-CAMSCAN · Last updated: August 2026 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -689,12 +689,21 @@
   <div class="modal">
     <div class="modal-handle"></div>
     <div class="modal-title">📷 Scan a Receipt</div>
-    <div style="text-align:center;padding:30px 10px;">
-      <div style="font-size:56px;margin-bottom:16px;">🔜</div>
-      <div style="font-size:17px;font-weight:bold;color:var(--text);margin-bottom:10px;">Coming Soon</div>
-      <div style="font-size:15px;color:var(--muted);line-height:1.7;">Receipt scanning is being tested and will be available in a future update. In the meantime, you can enter expenses manually using the +Add buttons on each category.</div>
+    <div class="modal-sub">Take a photo or choose from your camera roll. Claude will read it and suggest which category to update.</div>
+    <div class="upload-area" onclick="document.getElementById('file-input').click()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      <p>Tap to take a photo or choose from your library</p>
+      <input type="file" id="file-input" accept="image/*" capture="environment" onchange="handleFile(event)">
     </div>
-    <button class="modal-btn secondary" onclick="closeScan()">Close</button>
+    <img class="preview-img" id="preview-img" alt="Receipt preview">
+    <div class="spinner" id="spinner">Reading your receipt...</div>
+    <div id="scan-error" style="display:none;padding:12px;background:#FFF0EE;border-radius:var(--radius-sm);border:1px solid var(--danger);font-size:14px;color:var(--danger);margin-bottom:12px;line-height:1.6;"></div>
+    <div class="scan-result" id="scan-result">
+      <div class="scan-result-title">Suggested updates — confirm each category</div>
+      <div id="confirm-list"></div>
+    </div>
+    <button class="modal-btn primary" id="apply-btn" style="display:none" onclick="applyConfirmed()">✓ Apply These Updates</button>
+    <button class="modal-btn secondary" onclick="closeScan()">Cancel</button>
   </div>
 </div>
 
@@ -1132,7 +1141,7 @@
 
 <script>
 // ── Constants ─────────────────────────────────────────────────────────
-var APP_VERSION = 'v1.6-XLSXCTL';
+var APP_VERSION = 'v1.7-CAMSCAN';
 
 var STORE_KEY = 'sophias_budget_v2';
 var HISTORY_KEY = 'sophias_history_v1';
@@ -2441,65 +2450,138 @@ function triggerProactiveTip(trigger, context) {
 
 // ── Scan ──────────────────────────────────────────────────────────────
 function openScan() {
+  if (!getApiKey()) {
+    showToast('Add your API key in Settings → API Key first');
+    return;
+  }
   document.getElementById('scan-modal').classList.add('open');
-  ['scan-result','apply-btn'].forEach(function(id){document.getElementById(id).style.display='none';});
+  ['scan-result','apply-btn'].forEach(function(id){ document.getElementById(id).style.display='none'; });
   document.getElementById('spinner').style.display='none';
   document.getElementById('preview-img').style.display='none';
+  document.getElementById('scan-error').style.display='none';
   document.getElementById('confirm-list').innerHTML='';
   document.getElementById('file-input').value='';
   pendingUpdates=[];
 }
+
 function closeScan() { document.getElementById('scan-modal').classList.remove('open'); }
 
 function handleFile(e) {
-  var file=e.target.files[0]; if(!file) return;
-  var reader=new FileReader();
-  reader.onload=function(ev){ var d=ev.target.result; document.getElementById('preview-img').src=d; document.getElementById('preview-img').style.display='block'; analyzeReceipt(d.split(',')[1],file.type); };
+  var file = e.target.files[0]; if (!file) return;
+  // Validate it's an image
+  if (!file.type.startsWith('image/')) {
+    showScanError('Please select an image file (JPG, PNG, etc.)');
+    return;
+  }
+  var reader = new FileReader();
+  reader.onload = function(ev) {
+    var d = ev.target.result;
+    document.getElementById('preview-img').src = d;
+    document.getElementById('preview-img').style.display = 'block';
+    document.getElementById('scan-error').style.display = 'none';
+    analyzeReceipt(d.split(',')[1], file.type);
+  };
+  reader.onerror = function() { showScanError('Could not read the image. Please try again.'); };
   reader.readAsDataURL(file);
 }
 
-function analyzeReceipt(base64,mimeType) {
-  document.getElementById('spinner').style.display='block';
-  ['scan-result','apply-btn'].forEach(function(id){document.getElementById(id).style.display='none';});
-  var catList=Object.keys(categoryMap).map(function(k){return k+'('+categoryMap[k]+')';}).join(', ');
-  fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:getApiHeaders(),
-    body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,messages:[{role:'user',content:[
-      {type:'image',source:{type:'base64',media_type:mimeType,data:base64}},
-      {type:'text',text:'Analyze this receipt and identify each line item and cost. Suggest the best category from: '+catList+'. Return ONLY a JSON array: [{"item":"desc","amount":12.50,"category":"groceries"}]. If unreadable return [].'}
-    ]}]})
+function showScanError(msg) {
+  document.getElementById('spinner').style.display = 'none';
+  var errEl = document.getElementById('scan-error');
+  errEl.textContent = msg;
+  errEl.style.display = 'block';
+}
+
+function analyzeReceipt(base64, mimeType) {
+  document.getElementById('spinner').style.display = 'block';
+  document.getElementById('scan-error').style.display = 'none';
+  ['scan-result','apply-btn'].forEach(function(id){ document.getElementById(id).style.display='none'; });
+
+  var catList = Object.keys(categoryMap).map(function(k){ return k+'('+categoryMap[k]+')'; }).join(', ');
+  var prompt = 'You are a helpful budget assistant. Analyze this receipt image carefully. '+
+    'Identify each purchased item and its cost. For each item, suggest the most appropriate budget category from this list: '+catList+'. '+
+    'Return ONLY a valid JSON array with no other text, markdown, or explanation. '+
+    'Format: [{"item":"item description","amount":12.50,"category":"category_id"}]. '+
+    'If the image is unreadable or is not a receipt, return an empty array: []';
+
+  fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: getApiHeaders(),
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 1000,
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: mimeType, data: base64 } },
+        { type: 'text', text: prompt }
+      ]}]
+    })
   })
-  .then(function(r){return r.json();})
-  .then(function(data){
-    document.getElementById('spinner').style.display='none';
-    var text=(data.content&&data.content[0]&&data.content[0].text)||'[]';
-    var items=[]; try{items=JSON.parse(text.replace(/```json|```/g,'').trim());}catch(e){}
+  .then(function(r) {
+    if (!r.ok) {
+      if (r.status === 401) throw new Error('Invalid API key. Please check Settings → API Key.');
+      if (r.status === 429) throw new Error('Too many requests. Please wait a moment and try again.');
+      throw new Error('Server error (' + r.status + '). Please try again.');
+    }
+    return r.json();
+  })
+  .then(function(data) {
+    document.getElementById('spinner').style.display = 'none';
+    if (data.error) throw new Error(data.error.message || 'API error');
+    var text = (data.content && data.content[0] && data.content[0].text) || '[]';
+    var items = [];
+    try { items = JSON.parse(text.replace(/```json|```/g,'').trim()); } catch(e) {}
+    if (!Array.isArray(items)) items = [];
     showConfirmation(items);
   })
-  .catch(function(){
-    document.getElementById('spinner').style.display='none';
-    document.getElementById('confirm-list').innerHTML='<p style="color:var(--danger);padding:12px 0;font-size:15px;">Could not read receipt. Try a clearer photo.</p>';
-    document.getElementById('scan-result').style.display='block';
+  .catch(function(err) {
+    var msg = err && err.message ? err.message : 'Could not connect. Check your internet connection and try again.';
+    showScanError(msg);
   });
 }
 
 function showConfirmation(items) {
-  var list=document.getElementById('confirm-list');
-  if(!items||!items.length){list.innerHTML='<p style="color:var(--muted);padding:12px 0;font-size:15px;">No items found. Try a clearer photo.</p>';document.getElementById('scan-result').style.display='block';return;}
-  var opts=Object.keys(categoryMap).map(function(k){return'<option value="'+k+'">'+categoryMap[k]+'</option>';}).join('');
-  list.innerHTML=items.map(function(item,i){return'<div class="confirm-row"><div class="confirm-label">'+item.item+'</div><select class="confirm-cat-select" id="cat-'+i+'">'+opts+'</select><div class="confirm-amount">$'+parseFloat(item.amount).toFixed(2)+'</div></div>';}).join('');
-  items.forEach(function(item,i){var sel=document.getElementById('cat-'+i);if(sel&&item.category&&categoryMap[item.category])sel.value=item.category;});
-  pendingUpdates=items;
-  document.getElementById('scan-result').style.display='block';
-  document.getElementById('apply-btn').style.display='block';
+  var list = document.getElementById('confirm-list');
+  if (!items || !items.length) {
+    list.innerHTML = '<p style="color:var(--muted);padding:12px 0;font-size:15px;line-height:1.6;">No items found on this receipt. Try a clearer, well-lit photo with the receipt flat on a surface.</p>';
+    document.getElementById('scan-result').style.display = 'block';
+    return;
+  }
+  var opts = Object.keys(categoryMap).map(function(k){ return '<option value="'+k+'">'+categoryMap[k]+'</option>'; }).join('');
+  list.innerHTML = items.map(function(item, i) {
+    return '<div class="confirm-row">'+
+      '<div class="confirm-label">'+item.item+'</div>'+
+      '<select class="confirm-cat-select" id="cat-'+i+'">'+opts+'</select>'+
+      '<div class="confirm-amount">$'+parseFloat(item.amount).toFixed(2)+'</div>'+
+      '</div>';
+  }).join('');
+  items.forEach(function(item, i) {
+    var sel = document.getElementById('cat-'+i);
+    if (sel && item.category && categoryMap[item.category]) sel.value = item.category;
+  });
+  pendingUpdates = items;
+  document.getElementById('scan-result').style.display = 'block';
+  document.getElementById('apply-btn').style.display = 'block';
 }
 
 function applyConfirmed() {
-  pendingUpdates.forEach(function(item,i){
-    var sel=document.getElementById('cat-'+i);if(!sel)return;
-    var slider=document.getElementById('s-'+sel.value);
-    if(slider){slider.value=Math.max(0,(parseInt(slider.value)||0)+Math.round(parseFloat(item.amount)||0));syncS(sel.value);}
+  var today = todayLabel();
+  pendingUpdates.forEach(function(item, i) {
+    var sel = document.getElementById('cat-'+i); if (!sel) return;
+    var catId = sel.value;
+    var amt = parseFloat(item.amount) || 0;
+    // Add to drawdown system with today's date
+    var storeEl = document.getElementById('s-'+catId);
+    if (storeEl) {
+      storeEl.value = Math.round(((parseFloat(storeEl.value)||0) + amt) * 100) / 100;
+      var log = getEntryLog();
+      if (!log[catId]) log[catId] = [];
+      log[catId].push({ amt: amt, date: today });
+      saveEntryLog(log);
+      renderEntryLog(catId);
+    }
   });
-  save();update();closeScan();
+  save(); update(); closeScan();
+  showToast('✓ ' + pendingUpdates.length + ' item' + (pendingUpdates.length===1?'':'s') + ' added from receipt');
 }
 
 // ── Settings JS ───────────────────────────────────────────────────────
