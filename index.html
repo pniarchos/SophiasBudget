@@ -311,6 +311,7 @@
     <div>
       <div class="header-title">Sophia's Budget</div>
       <div class="header-month" id="hdr-month"></div>
+      <div style="font-size:10px;color:rgba(255,255,255,0.35);margin-top:1px;" id="hdr-version"></div>
     </div>
     <div class="header-btns">
       <button class="hdr-btn" onclick="openHistory()">📅 History</button>
@@ -1144,6 +1145,8 @@
 
 <script>
 // ── Constants ─────────────────────────────────────────────────────────
+var APP_VERSION = 'v1.6-XLSXCTL';
+
 var STORE_KEY = 'sophias_budget_v2';
 var HISTORY_KEY = 'sophias_history_v1';
 var FUNDS_KEY = 'sophias_funds_v1';
@@ -3114,6 +3117,7 @@ doReset = function() {
 // ── Init ──────────────────────────────────────────────────────────────
 var now = new Date();
 document.getElementById('hdr-month').textContent = monthNames[now.getMonth()] + ' ' + now.getFullYear();
+document.getElementById('hdr-version').textContent = APP_VERSION;
 loadVarDefaults();
 load();
 allSliders.forEach(function(id){ syncS(id); });
