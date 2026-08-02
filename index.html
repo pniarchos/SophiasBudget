@@ -36,6 +36,7 @@
 })();
 </script>
 <title>Sophia's Budget</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html { overflow-x: hidden; }
@@ -345,6 +346,7 @@
   <input type="number" id="i-house" value="0">
   <input type="number" id="i-chanting" value="0">
   <input type="number" id="i-editing" value="0">
+  <input type="number" id="i-interest" value="0">
   <input type="number" id="s-therapy2" value="0">
   <input type="number" id="s-groceries" value="0">
   <input type="number" id="s-gas" value="0">
@@ -436,6 +438,17 @@
           <button class="dd-undo-btn" onclick="undoIncomeEntry('i-editing')" title="Undo last entry">↩</button>
         </div>
         <div id="ilog-i-editing" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      </div>
+      <div class="dd-row">
+        <div class="dd-label">Savings Account Interest<span class="dd-label-sub">Monthly interest from savings — enter when received</span></div>
+        <div class="dd-controls">
+          <span class="dd-remaining ok" id="rem-i-interest" style="color:var(--success);">$0</span>
+          <span class="dd-divider">|</span>
+          <input class="dd-entry" type="number" id="ientry-i-interest" placeholder="$0" min="0">
+          <button class="dd-add-btn" onclick="addIncomeEntry('i-interest')">+Add</button>
+          <button class="dd-undo-btn" onclick="undoIncomeEntry('i-interest')" title="Undo last entry">↩</button>
+        </div>
+        <div id="ilog-i-interest" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
       </div>
     </div>
   </div>
@@ -673,6 +686,7 @@
       <button class="chat-quick-btn" onclick="sendQuick('Where am I spending the most?')">🔍 Where am I spending the most?</button>
       <button class="chat-quick-btn" onclick="sendQuick('Can I afford something extra this month?')">💸 Can I afford something extra?</button>
       <button class="chat-quick-btn" onclick="sendQuick('What should I watch out for?')">⚠️ What should I watch out for?</button>
+      <button class="chat-quick-btn" onclick="sendQuick('Can you help me adjust my budget?')" style="grid-column:span 2;">⚙️ Help me adjust my budget</button>
     </div>
     <div class="chat-input-row">
       <input class="chat-input" type="text" id="chat-input" placeholder="Or type your own question..." onkeydown="if(event.key==='Enter') sendChat()">
@@ -685,21 +699,13 @@
 <div class="modal-overlay" id="scan-modal">
   <div class="modal">
     <div class="modal-handle"></div>
-    <div class="modal-title">Scan a Receipt</div>
-    <div class="modal-sub">Take a photo or choose from your camera roll. Claude will read it and suggest which category to update.</div>
-    <div class="upload-area" onclick="document.getElementById('file-input').click()">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
-      <p>Tap to take photo or choose from library</p>
-      <input type="file" id="file-input" accept="image/*" capture="environment" onchange="handleFile(event)">
+    <div class="modal-title">📷 Scan a Receipt</div>
+    <div style="text-align:center;padding:30px 10px;">
+      <div style="font-size:56px;margin-bottom:16px;">🔜</div>
+      <div style="font-size:17px;font-weight:bold;color:var(--text);margin-bottom:10px;">Coming Soon</div>
+      <div style="font-size:15px;color:var(--muted);line-height:1.7;">Receipt scanning is being tested and will be available in a future update. In the meantime, you can enter expenses manually using the +Add buttons on each category.</div>
     </div>
-    <img class="preview-img" id="preview-img" alt="Receipt preview">
-    <div class="spinner" id="spinner">Reading your receipt...</div>
-    <div class="scan-result" id="scan-result">
-      <div class="scan-result-title">Suggested updates — confirm each category</div>
-      <div id="confirm-list"></div>
-    </div>
-    <button class="modal-btn primary" id="apply-btn" style="display:none" onclick="applyConfirmed()">✓ Apply These Updates</button>
-    <button class="modal-btn secondary" onclick="closeScan()">Cancel</button>
+    <button class="modal-btn secondary" onclick="closeScan()">Close</button>
   </div>
 </div>
 
@@ -1113,7 +1119,7 @@
     <div class="modal-sub">Copy the text below and paste it into a message or email to share with family or your advisor.</div>
     <textarea id="s-export-text" rows="14" readonly style="width:100%;font-size:13px;font-family:Georgia,serif;padding:12px;border:1.5px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);resize:none;line-height:1.6;margin-bottom:12px;"></textarea>
     <button class="modal-btn primary" onclick="copyExport()">📋 Copy as Text</button>
-    <button class="modal-btn primary" style="background:var(--success);" onclick="downloadCSV()">📊 Download as Spreadsheet (.csv)</button>
+    <button class="modal-btn primary" style="background:var(--success);" onclick="downloadXLSX()">📊 Download as Spreadsheet (.xlsx)</button>
     <button class="modal-btn secondary" onclick="closeSubSettings('s-export-modal')">Close</button>
   </div>
 </div>
@@ -1152,7 +1158,7 @@ var VAR_DEFAULTS = {
 };
 
 var fixedIds = ['f-rent','f-therapy','f-insurance','f-cleaner','f-natgrid','f-phone','f-electric','f-cable','f-aetna','f-msi','f-aaa'];
-var incomeIds = ['i-trust','i-ss','i-house','i-chanting','i-editing'];
+var incomeIds = ['i-trust','i-ss','i-house','i-chanting','i-editing','i-interest'];
 var variableSliders = ['therapy2','groceries','gas','exercise','misc','medical','dental','opthal'];
 var charitySliders = ['ch-mamma','ch-church','ch-iocc','ch-philoptochos','ch-other'];
 var optionalSliders = ['dining','travel','clothing','gifts','entertainment','home','occ-misc'];
@@ -1227,7 +1233,7 @@ function toggleEntryLog(id) {
 function renderAllLogs() {
   var allIds = variableSliders.concat(charitySliders).concat(optionalSliders);
   allIds.forEach(function(id){ renderEntryLog(id); });
-  var irregularIds = ['i-house','i-chanting','i-editing'];
+  var irregularIds = ['i-house','i-chanting','i-editing','i-interest'];
   irregularIds.forEach(function(id){ renderIncomeLog(id); });
 }
 
@@ -1586,7 +1592,7 @@ function update() {
   }
 
   // Update irregular income running totals display
-  ['i-house','i-chanting','i-editing'].forEach(function(id){
+  ['i-house','i-chanting','i-editing','i-interest'].forEach(function(id){
     var el = document.getElementById(id);
     var remEl = document.getElementById('rem-'+id);
     if (el && remEl) remEl.textContent = fmt(parseFloat(el.value)||0);
@@ -1872,7 +1878,7 @@ function doReset() {
     var el=document.getElementById('s-'+id); if(el){ el.value=0; }
   });
   // Reset irregular income cumulative fields
-  ['i-house','i-chanting','i-editing'].forEach(function(id){
+  ['i-house','i-chanting','i-editing','i-interest'].forEach(function(id){
     var el=document.getElementById(id); if(el){ el.value=0; }
   });
   document.getElementById('s-buffer').value=100;
@@ -1918,7 +1924,7 @@ function openHistory() {
     var elog = m.entryLog || {};
     var ilog = m.incomeLog || {};
     // Build income detail
-    var incomeDetail = ['i-house','i-chanting','i-editing'].map(function(id){
+    var incomeDetail = ['i-house','i-chanting','i-editing','i-interest'].map(function(id){
       return buildDatedLog(ilog, id, id);
     }).join('');
     // Build variable detail — all cats with entries
@@ -2213,6 +2219,13 @@ function getBudgetContext() {
 }
 
 function getSystemPrompt() {
+  var catList = variableSliders.concat(charitySliders).concat(optionalSliders).map(function(id){
+    return id + ' (' + (categoryMap[id]||id) + ', current default: $' + (VAR_DEFAULTS[id]||0) + ')';
+  }).join(', ');
+  var fixedList = fixedIds.map(function(id){
+    var el = document.getElementById(id); return id + ' ($' + (el ? Math.round(parseFloat(el.value)||0) : 0) + ')';
+  }).join(', ');
+
   return 'You are a warm, encouraging budget assistant for Sophia, an older woman managing her personal finances. '+
     'You speak to her like a knowledgeable, caring family friend — never condescending, always supportive. '+
     'Keep responses concise and clear — she reads on a small phone screen. Use plain language, no jargon. '+
@@ -2220,6 +2233,21 @@ function getSystemPrompt() {
     'Always ground your response in her actual budget numbers provided in the context. '+
     'Never lecture or repeat the same advice more than once in a conversation. '+
     'If she is doing well, celebrate it genuinely. If there is a concern, be honest but gentle.\n\n'+
+    'You can also make budget adjustments on her behalf. When she asks you to change something, '+
+    'confirm what you are about to do in plain English, then include a JSON action block at the END of your response in this exact format:\n'+
+    '<action>{"type":"ACTION_TYPE","params":{}}</action>\n\n'+
+    'Available action types and params:\n'+
+    '- set_default: {"category":"CATEGORY_ID","value":NUMBER} — set a category\'s monthly reset amount (min $0; savings buffer min $100)\n'+
+    '- set_fixed: {"id":"FIXED_ID","value":NUMBER} — update a fixed expense\n'+
+    '- set_buffer: {"value":NUMBER} — set savings buffer (min $100 — explain why if asked to go lower)\n'+
+    '- reset_category: {"category":"CATEGORY_ID"} — zero out this month\'s spending in a category\n'+
+    '- set_rollover: {"value":NUMBER} — update the running balance\n'+
+    '- add_goal_contribution: {"name":"GOAL_NAME","amount":NUMBER} — add money to a named goal\n'+
+    '- add_goal: {"name":"GOAL_NAME","target":NUMBER,"deadline":"YYYY-MM"} — create a new goal\n\n'+
+    'Category IDs for set_default: ' + catList + '\n'+
+    'Fixed expense IDs for set_fixed: ' + fixedList + '\n'+
+    'IMPORTANT: Only include the <action> block when you are actually making a change. Never include it for informational responses. '+
+    'Always confirm the change in natural language before the action block.\n\n'+
     getBudgetContext();
 }
 
@@ -2243,6 +2271,70 @@ function openAskClaudeWithContext() {
 }
 
 function closeAskClaude() { document.getElementById('ask-claude-modal').classList.remove('open'); }
+
+function executeBudgetAction(action) {
+  try {
+    var type = action.type;
+    var p = action.params || {};
+
+    if (type === 'set_default') {
+      var val = Math.max(0, parseFloat(p.value)||0);
+      if (p.category === 'buffer' || p.category === 's-buffer') {
+        if (val < 100) { showToast('Savings buffer minimum is $100 — not changed'); return; }
+      }
+      if (VAR_DEFAULTS.hasOwnProperty(p.category)) {
+        VAR_DEFAULTS[p.category] = val;
+        try { localStorage.setItem('sophias_vardefaults_v1', JSON.stringify(VAR_DEFAULTS)); } catch(e){}
+        showToast('✓ ' + (categoryMap[p.category]||p.category) + ' default set to $' + val);
+        update();
+      }
+
+    } else if (type === 'set_buffer') {
+      var bval = Math.max(100, parseFloat(p.value)||100);
+      var buf = document.getElementById('s-buffer');
+      if (buf) { buf.value = bval; save(); update(); }
+      showToast('✓ Savings buffer set to $' + bval);
+
+    } else if (type === 'set_fixed') {
+      var fval = Math.max(0, parseFloat(p.value)||0);
+      var fel = document.getElementById(p.id);
+      if (fel) { fel.value = fval; save(); update(); showToast('✓ Fixed expense updated to $' + fval); }
+
+    } else if (type === 'reset_category') {
+      var sel = document.getElementById('s-'+p.category);
+      if (sel) { sel.value = 0; var log = getEntryLog(); log[p.category]=[]; saveEntryLog(log); renderEntryLog(p.category); save(); update(); }
+      showToast('✓ ' + (categoryMap[p.category]||p.category) + ' reset to $0');
+
+    } else if (type === 'set_rollover') {
+      setRollover(parseFloat(p.value)||0);
+      update();
+      showToast('✓ Running balance updated to $' + Math.round(parseFloat(p.value)||0));
+
+    } else if (type === 'add_goal_contribution') {
+      var funds = getFunds();
+      var idx = -1;
+      funds.forEach(function(f,i){ if(f.name===p.name) idx=i; });
+      if (idx >= 0) {
+        var amt = parseFloat(p.amount)||0;
+        funds[idx].saved = (funds[idx].saved||0) + amt;
+        if (!funds[idx].log) funds[idx].log = [];
+        funds[idx].log.push(amt);
+        saveFunds(funds);
+        var gm = getGoalsMonthly(); gm[p.name]=(gm[p.name]||0)+amt; saveGoalsMonthly(gm);
+        updateFunds(); update();
+        showToast('✓ $' + amt + ' added to ' + p.name);
+      } else { showToast('Goal "' + p.name + '" not found'); }
+
+    } else if (type === 'add_goal') {
+      var funds = getFunds();
+      funds.push({ name: p.name, target: parseFloat(p.target)||1000, saved: 0, deadline: p.deadline||'', log: [] });
+      saveFunds(funds); updateFunds();
+      showToast('✓ Goal "' + p.name + '" added');
+    }
+  } catch(e) {
+    console.error('Budget action error:', e);
+  }
+}
 
 function sendQuick(text) {
   document.getElementById('chat-quick-btns').style.display = 'none';
@@ -2293,9 +2385,18 @@ function sendMessage(userText) {
   .then(function(r){ return r.json(); })
   .then(function(data) {
     var reply = (data.content && data.content[0] && data.content[0].text) || 'Sorry, I couldn\'t get a response. Please try again.';
-    loadingBubble.textContent = reply;
+    // Parse and execute any action block
+    var actionMatch = reply.match(/<action>([\s\S]*?)<\/action>/);
+    var displayReply = reply.replace(/<action>[\s\S]*?<\/action>/g, '').trim();
+    loadingBubble.textContent = displayReply;
     loadingBubble.className = 'chat-bubble claude';
     chatHistory.push({ role: 'assistant', content: reply });
+    if (actionMatch) {
+      try {
+        var action = JSON.parse(actionMatch[1].trim());
+        setTimeout(function(){ executeBudgetAction(action); }, 600);
+      } catch(e) {}
+    }
     document.getElementById('chat-send-btn').disabled = false;
     document.getElementById('chat-wrap').scrollTop = document.getElementById('chat-wrap').scrollHeight;
   })
@@ -2607,58 +2708,134 @@ function copyExport() {
   try { document.execCommand('copy'); showToast('✓ Copied to clipboard'); } catch(e) { showToast('Select the text and copy manually'); }
 }
 
-function downloadCSV() {
+function downloadXLSX() {
   var history = getHistory();
   if (!history.length) { showToast('No history to export yet'); return; }
+  if (typeof XLSX === 'undefined') { showToast('Spreadsheet library not loaded — check internet connection'); return; }
 
   var allCatIds = variableSliders.concat(charitySliders).concat(optionalSliders);
-  var headers = ['Month','Income','Fixed Expenses','Variable Essentials','Charitable Donations','Optional and Occasional','Large Goals','Savings Buffer','Total Spent','Left Over','Running Balance','Memo'].concat(allCatIds.map(function(id){ return categoryMap[id]||id; }));
-  var rows = [headers];
-
-  // Build running balance column by replaying forward from oldest to newest
   var historyAsc = history.slice().reverse();
-  var runningBal = getRollover();
-  // Compute what the balance was at the start by reversing the current value
-  // We replay from oldest: each month either added leftover or subtracted overspend
-  // Simpler: just note current rollover on each row as snapshot
-  historyAsc.forEach(function(m) {
-    var baseRow = [
+
+  // ── Sheet 1: Summary P&L ──────────────────────────────────────────
+  var plHeaders = [
+    'Month','Total Income','Fixed Expenses','Variable Essentials',
+    'Charitable Donations','Optional and Occasional','Large Goals',
+    'Savings Buffer','Total Spent','Budget (defaults)',
+    'Variance (over/under)','Left Over','Running Balance','Memo'
+  ].concat(allCatIds.map(function(id){ return categoryMap[id]||id; }));
+
+  var totalDefaults = allCatIds.reduce(function(a,id){ return a+(VAR_DEFAULTS[id]||0); }, 0);
+  var plRows = [plHeaders];
+  var cumulativeBalance = 0;
+
+  historyAsc.forEach(function(m, i) {
+    var budget = totalDefaults + Math.round(m.fixed);
+    var variance = Math.round(m.total) - budget;
+    cumulativeBalance += Math.round(m.remaining);
+    var base = [
       m.label,
       Math.round(m.income),
       Math.round(m.fixed),
       Math.round(m.variable),
-      Math.round(m.charity || 0),
+      Math.round(m.charity||0),
       Math.round(m.optional),
-      Math.round(m.goals || 0),
+      Math.round(m.goals||0),
       Math.round(m.savings),
       Math.round(m.total),
+      budget,
+      variance,
       Math.round(m.remaining),
-      '',
-      (m.memo || '').replace(/,/g, ';')
+      cumulativeBalance,
+      m.memo||''
     ];
-    var catRow = allCatIds.map(function(id){ return m.cats ? Math.round(m.cats[id]||0) : ''; });
-    rows.push(baseRow.concat(catRow));
+    var cats = allCatIds.map(function(id){ return m.cats ? Math.round(m.cats[id]||0) : 0; });
+    plRows.push(base.concat(cats));
   });
 
-  // Add current rollover on the last row
-  if (rows.length > 1) rows[rows.length - 1][9] = Math.round(getRollover());
+  // Averages row
+  if (historyAsc.length > 0) {
+    var n = historyAsc.length;
+    var avg = function(col) { return Math.round(plRows.slice(1).reduce(function(a,r){ return a+(r[col]||0); },0)/n); };
+    var avgRow = ['AVERAGE'];
+    for (var ci = 1; ci < plHeaders.length; ci++) {
+      avgRow.push(typeof plRows[1][ci] === 'number' ? avg(ci) : '');
+    }
+    plRows.push([]);
+    plRows.push(avgRow);
+  }
 
-  var csv = rows.map(function(row) {
-    return row.map(function(cell) {
-      var s = String(cell);
-      return s.indexOf(',') >= 0 || s.indexOf('"') >= 0 ? '"' + s.replace(/"/g,'""') + '"' : s;
-    }).join(',');
-  }).join('\n');
+  // ── Sheet 2: Transaction Detail ───────────────────────────────────
+  var txHeaders = ['Date','Month','Category','Type','Amount','Notes'];
+  var txRows = [txHeaders];
+  var irregularMap = { 'i-house':"Mamma's House", 'i-chanting':'Chanting', 'i-editing':'Freelance Editing', 'i-interest':'Savings Interest' };
 
-  var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  var url = URL.createObjectURL(blob);
-  var a = document.createElement('a');
-  a.href = url;
-  a.download = 'Sophias_Budget_History.csv';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  historyAsc.forEach(function(m) {
+    var elog = m.entryLog || {};
+    var ilog = m.incomeLog || {};
+
+    // Fixed income rows
+    ['i-trust','i-ss'].forEach(function(id) {
+      var label = id === 'i-trust' ? 'Trust' : 'Social Security';
+      var val = id === 'i-trust' ? Math.round(m.income * (3860/(3860+3326))) : Math.round(m.income * (3326/(3860+3326)));
+      txRows.push([m.label+' (fixed)', m.label, label, 'Income', Math.round(m.income > 0 ? (id==='i-trust'?3860:3326) : 0), '']);
+    });
+
+    // Irregular income with dates
+    Object.keys(irregularMap).forEach(function(id) {
+      var entries = ilog[id] || [];
+      entries.forEach(function(e) {
+        var amt = typeof e === 'object' ? e.amt : e;
+        var date = typeof e === 'object' ? e.date+'/'+new Date().getFullYear() : m.label;
+        txRows.push([date, m.label, irregularMap[id], 'Income', Math.round(amt), '']);
+      });
+    });
+
+    // Fixed expenses (one row per month, no date detail)
+    txRows.push([m.label+' (fixed)', m.label, 'Fixed Expenses', 'Expense', Math.round(m.fixed), 'Rent, utilities, insurance, etc.']);
+
+    // Variable expenses with dates
+    allCatIds.forEach(function(id) {
+      var entries = elog[id] || [];
+      if (entries.length > 0) {
+        entries.forEach(function(e) {
+          var amt = typeof e === 'object' ? e.amt : e;
+          var date = typeof e === 'object' ? e.date+'/'+new Date().getFullYear() : m.label;
+          txRows.push([date, m.label, categoryMap[id]||id, 'Expense', Math.round(amt), '']);
+        });
+      } else if (m.cats && m.cats[id] > 0) {
+        // Fallback for months recorded before dated logging
+        txRows.push([m.label, m.label, categoryMap[id]||id, 'Expense', Math.round(m.cats[id]), '']);
+      }
+    });
+
+    // Large goals
+    if (m.goalsDetail) {
+      Object.keys(m.goalsDetail).forEach(function(name) {
+        if (m.goalsDetail[name] > 0) {
+          txRows.push([m.label, m.label, 'Goal: '+name, 'Savings', Math.round(m.goalsDetail[name]), '']);
+        }
+      });
+    }
+
+    // Savings buffer
+    if (m.savings > 0) {
+      txRows.push([m.label, m.label, 'Savings Buffer', 'Savings', Math.round(m.savings), '']);
+    }
+  });
+
+  // ── Build workbook ────────────────────────────────────────────────
+  var wb = XLSX.utils.book_new();
+
+  var wsPL = XLSX.utils.aoa_to_sheet(plRows);
+  // Style header row bold by setting width hints
+  wsPL['!cols'] = plHeaders.map(function(h){ return { wch: Math.max(h.length, 12) }; });
+  XLSX.utils.book_append_sheet(wb, wsPL, 'Summary P&L');
+
+  var wsTX = XLSX.utils.aoa_to_sheet(txRows);
+  wsTX['!cols'] = txHeaders.map(function(h){ return { wch: Math.max(h.length, 14) }; });
+  XLSX.utils.book_append_sheet(wb, wsTX, 'Transaction Detail');
+
+  XLSX.writeFile(wb, "Sophias_Budget_"+new Date().getFullYear()+".xlsx");
   showToast('✓ Spreadsheet downloaded');
 }
 
@@ -2947,7 +3124,7 @@ applyToggles();
 // Restore irregular income cumulative totals from income log
 (function(){
   var ilog = getIncomeLog();
-  ['i-house','i-chanting','i-editing'].forEach(function(id){
+  ['i-house','i-chanting','i-editing','i-interest'].forEach(function(id){
     if (ilog[id] && ilog[id].length > 0) {
       var total = ilog[id].reduce(function(a,e){ return a+(typeof e==='object'?e.amt:e); }, 0);
       var el = document.getElementById(id);
