@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Sophia's Budget · v1.8-HISTCTX · Last updated: August 2026 -->
+<!-- Sophia's Budget · v1.9-PLANNER · Last updated: August 2026 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -39,8 +39,9 @@
 <title>Sophia's Budget</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html { overflow-x: hidden; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; max-width: 100%; }
+  html { overflow-x: hidden; max-width: 100vw; }
+  html, body { overscroll-behavior-x: none; }
   :root {
     --navy: #1B2A4A; --gold: #B8975A; --bg: #F5F1EA; --card: #FFFFFF;
     --text: #1B2A4A; --muted: #6B7080; --border: #E0D9CE;
@@ -51,12 +52,12 @@
 
   /* ── Sticky header ── */
   .header { background: var(--navy); color: white; padding: 16px 20px 0; position: sticky; top: 0; z-index: 100; }
-  .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 6px; overflow: hidden; }
   .header-title { font-size: 21px; font-weight: normal; letter-spacing: 0.02em; }
   .header-month { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 2px; }
-  .header-btns { display: flex; gap: 5px; flex-shrink: 0; }
-  .scan-btn { background: var(--gold); color: var(--navy); border: none; border-radius: var(--radius-sm); padding: 9px 10px; font-size: 13px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0; }
-  .hdr-btn { background: rgba(255,255,255,0.12); color: white; border: 1px solid rgba(255,255,255,0.25); border-radius: var(--radius-sm); padding: 9px 10px; font-size: 13px; font-family: Georgia, serif; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .header-btns { display: flex; gap: 4px; flex-shrink: 0; flex-wrap: nowrap; }
+  .scan-btn { background: var(--gold); color: var(--navy); border: none; border-radius: var(--radius-sm); padding: 8px 8px; font-size: 12px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 3px; white-space: nowrap; flex-shrink: 0; }
+  .hdr-btn { background: rgba(255,255,255,0.12); color: white; border: 1px solid rgba(255,255,255,0.25); border-radius: var(--radius-sm); padding: 8px 7px; font-size: 12px; font-family: Georgia, serif; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 
   /* ── Summary strip ── */
   .summary-bar { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; background: rgba(255,255,255,0.15); }
@@ -244,7 +245,16 @@
   .dash-metric-val.red { color: var(--danger); }
   .dash-metric-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
-  /* ── Claude chat ── */
+  /* ── Planned expenses ── */
+  .planned-item { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+  .planned-item:last-child { border-bottom: none; }
+  .planned-label { color: var(--warning); flex: 1; line-height: 1.4; }
+  .planned-amount { color: var(--warning); font-weight: bold; margin: 0 8px; white-space: nowrap; }
+  .planned-btns { display: flex; gap: 4px; }
+  .planned-btn { background: none; border: 1px solid var(--border); border-radius: 4px; padding: 3px 7px; font-size: 12px; cursor: pointer; font-family: Georgia, serif; color: var(--text); }
+  .planned-btn.ok { border-color: var(--success); color: var(--success); }
+  .planned-btn.del { border-color: var(--danger); color: var(--danger); }
+  .plan-add-btn { background: none; border: 1.5px solid var(--warning); border-radius: var(--radius-sm); padding: 7px 8px; font-size: 12px; color: var(--warning); cursor: pointer; flex-shrink: 0; font-family: Georgia, serif; white-space: nowrap; }
   .chat-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; max-height: 45vh; overflow-y: auto; padding-right: 4px; }
   .chat-bubble { padding: 12px 14px; border-radius: var(--radius); font-size: 15px; line-height: 1.6; max-width: 92%; }
   .chat-bubble.user { background: var(--navy); color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
@@ -394,7 +404,7 @@
     <div class="section-body open" id="body-income">
       <div class="row"><span class="row-label">Trust</span><input class="row-input" type="number" id="i-trust" value="3860" min="0" oninput="save();update()"></div>
       <div class="row"><span class="row-label">Social Security</span><input class="row-input" type="number" id="i-ss" value="3326" min="0" oninput="save();update()"></div>
-      <div class="note-row">Irregular — enter each payment when received</div>
+      <div class="note-row">Irregular — enter each payment when received. Record income in the month you receive it, even if it was earned in a prior month.</div>
       <div class="dd-row">
         <div class="dd-label">Mommas House</div>
         <div class="dd-controls">
@@ -471,29 +481,29 @@
       <div style="display:flex;align-items:center;gap:8px"><span class="section-total" id="t-variable"></span><span class="section-chevron" id="chev-variable">▾</span></div>
     </div>
     <div class="section-body" id="body-variable">
-      <div class="dd-row"><div class="dd-label">Extra therapy sessions</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-therapy2">$125</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-therapy2" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('therapy2')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('therapy2')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-therapy2">$0 spent</span></div>
-        <div id="log-therapy2" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Extra therapy sessions</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-therapy2">$125</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-therapy2" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('therapy2')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('therapy2')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('therapy2')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-therapy2">$0 spent</span></div>
+        <div id="log-therapy2" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-therapy2" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Groceries</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-groceries">$275</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-groceries" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('groceries')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('groceries')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-groceries">$0 spent</span></div>
-        <div id="log-groceries" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Groceries</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-groceries">$275</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-groceries" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('groceries')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('groceries')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('groceries')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-groceries">$0 spent</span></div>
+        <div id="log-groceries" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-groceries" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Gas & tolls</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gas">$200</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gas" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gas')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('gas')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-gas">$0 spent</span></div>
-        <div id="log-gas" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Gas & tolls</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gas">$200</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gas" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gas')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('gas')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('gas')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-gas">$0 spent</span></div>
+        <div id="log-gas" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-gas" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Exercise</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-exercise">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-exercise" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('exercise')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('exercise')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-exercise">$0 spent</span></div>
-        <div id="log-exercise" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Exercise</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-exercise">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-exercise" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('exercise')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('exercise')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('exercise')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-exercise">$0 spent</span></div>
+        <div id="log-exercise" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-exercise" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Miscellaneous</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-misc">$30</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('misc')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('misc')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-misc">$0 spent</span></div>
-        <div id="log-misc" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Miscellaneous</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-misc">$30</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('misc')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('misc')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('misc')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-misc">$0 spent</span></div>
+        <div id="log-misc" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-misc" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Medical</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-medical">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-medical" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('medical')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('medical')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-medical">$0 spent</span></div>
-        <div id="log-medical" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Medical</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-medical">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-medical" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('medical')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('medical')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('medical')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-medical">$0 spent</span></div>
+        <div id="log-medical" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-medical" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Dental</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-dental">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-dental" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('dental')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('dental')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-dental">$0 spent</span></div>
-        <div id="log-dental" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Dental</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-dental">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-dental" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('dental')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('dental')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('dental')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-dental">$0 spent</span></div>
+        <div id="log-dental" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-dental" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Ophthalmologist</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-opthal">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-opthal" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('opthal')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('opthal')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-opthal">$0 spent</span></div>
-        <div id="log-opthal" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Ophthalmologist</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-opthal">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-opthal" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('opthal')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('opthal')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('opthal')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-opthal">$0 spent</span></div>
+        <div id="log-opthal" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-opthal" style="margin-top:4px;"></div>
       </div>
     </div>
   </div>
@@ -505,20 +515,20 @@
       <div style="display:flex;align-items:center;gap:8px"><span class="section-total" id="t-charity"></span><span class="section-chevron" id="chev-charity">▾</span></div>
     </div>
     <div class="section-body" id="body-charity">
-      <div class="dd-row"><div class="dd-label">Mamma's House</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-mamma">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-mamma" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-mamma')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-mamma')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-mamma">$0 spent</span></div>
-        <div id="log-ch-mamma" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Mamma's House</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-mamma">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-mamma" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-mamma')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-mamma')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('ch-mamma')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-ch-mamma">$0 spent</span></div>
+        <div id="log-ch-mamma" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-ch-mamma" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Church (candles, baskets)</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-church">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-church" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-church')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-church')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-church">$0 spent</span></div>
-        <div id="log-ch-church" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Church (candles, baskets)</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-church">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-church" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-church')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-church')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('ch-church')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-ch-church">$0 spent</span></div>
+        <div id="log-ch-church" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-ch-church" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Int'l Orthodox Christian Charities</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-iocc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-iocc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-iocc')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-iocc')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-iocc">$0 spent</span></div>
-        <div id="log-ch-iocc" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Int'l Orthodox Christian Charities</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-iocc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-iocc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-iocc')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-iocc')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('ch-iocc')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-ch-iocc">$0 spent</span></div>
+        <div id="log-ch-iocc" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-ch-iocc" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Philoptochos</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-philoptochos">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-philoptochos" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-philoptochos')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-philoptochos')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-philoptochos">$0 spent</span></div>
-        <div id="log-ch-philoptochos" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Philoptochos</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-philoptochos">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-philoptochos" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-philoptochos')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-philoptochos')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('ch-philoptochos')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-ch-philoptochos">$0 spent</span></div>
+        <div id="log-ch-philoptochos" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-ch-philoptochos" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Other</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-other">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-other" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-other')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-other')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-ch-other">$0 spent</span></div>
-        <div id="log-ch-other" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Other</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-ch-other">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-ch-other" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('ch-other')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('ch-other')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('ch-other')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-ch-other">$0 spent</span></div>
+        <div id="log-ch-other" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-ch-other" style="margin-top:4px;"></div>
       </div>
     </div>
   </div>
@@ -531,26 +541,26 @@
     </div>
     <div class="section-body" id="body-optional">
       <div class="note-row" style="padding-bottom:10px;">Enter what you actually spent this month</div>
-      <div class="dd-row"><div class="dd-label">Dining out</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-dining">$250</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-dining" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('dining')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('dining')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-dining">$0 spent</span></div>
-        <div id="log-dining" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Dining out</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-dining">$250</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-dining" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('dining')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('dining')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('dining')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-dining">$0 spent</span></div>
+        <div id="log-dining" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-dining" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Short Trips<span class="dd-label-sub">Day trips, local gas & tolls, buses, nearby hotels</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-travel">$80</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-travel" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('travel')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('travel')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-travel">$0 spent</span></div>
-        <div id="log-travel" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Short Trips<span class="dd-label-sub">Day trips, local gas & tolls, buses, nearby hotels</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-travel">$80</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-travel" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('travel')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('travel')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('travel')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-travel">$0 spent</span></div>
+        <div id="log-travel" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-travel" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Clothing</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-clothing">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-clothing" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('clothing')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('clothing')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-clothing">$0 spent</span></div>
-        <div id="log-clothing" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Clothing</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-clothing">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-clothing" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('clothing')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('clothing')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('clothing')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-clothing">$0 spent</span></div>
+        <div id="log-clothing" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-clothing" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Gifts</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gifts">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gifts" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gifts')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('gifts')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-gifts">$0 spent</span></div>
-        <div id="log-gifts" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Gifts</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-gifts">$50</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-gifts" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('gifts')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('gifts')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('gifts')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-gifts">$0 spent</span></div>
+        <div id="log-gifts" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-gifts" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Entertainment</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-entertainment">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-entertainment" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('entertainment')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('entertainment')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-entertainment">$0 spent</span></div>
-        <div id="log-entertainment" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Entertainment</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-entertainment">$100</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-entertainment" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('entertainment')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('entertainment')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('entertainment')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-entertainment">$0 spent</span></div>
+        <div id="log-entertainment" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-entertainment" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Home furnishings</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-home">$20</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-home" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('home')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('home')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-home">$0 spent</span></div>
-        <div id="log-home" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Home furnishings</div><div class="dd-controls"><span class="dd-remaining ok" id="rem-home">$20</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-home" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('home')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('home')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('home')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-home">$0 spent</span></div>
+        <div id="log-home" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-home" style="margin-top:4px;"></div>
       </div>
-      <div class="dd-row"><div class="dd-label">Occasional Miscellaneous<span class="dd-label-sub">One-off expenses that don't fit elsewhere</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-occ-misc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-occ-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('occ-misc')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('occ-misc')" title="Undo last entry">↩</button><span class="dd-spent" id="spent-occ-misc">$0 spent</span></div>
-        <div id="log-occ-misc" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div>
+      <div class="dd-row"><div class="dd-label">Occasional Miscellaneous<span class="dd-label-sub">One-off expenses that don't fit elsewhere</span></div><div class="dd-controls"><span class="dd-remaining ok" id="rem-occ-misc">$0</span><span class="dd-divider">|</span><input class="dd-entry" type="number" id="entry-occ-misc" placeholder="$0" min="0"><button class="dd-add-btn" onclick="addExpense('occ-misc')">+Add</button><button class="dd-undo-btn" onclick="undoExpense('occ-misc')" title="Undo last entry">↩</button><button class="plan-add-btn" onclick="openPlanModal('occ-misc')" title="Plan a future expense">📅</button><span class="dd-spent" id="spent-occ-misc">$0 spent</span></div>
+        <div id="log-occ-misc" style="display:none;padding-top:6px;border-top:1px solid var(--border);margin-top:6px;"></div><div id="planned-occ-misc" style="margin-top:4px;"></div>
       </div>
     </div>
   </div>
@@ -660,13 +670,34 @@
   </div>
 </div>
 
+<!-- Plan expense modal -->
+<div class="modal-overlay" id="plan-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📅 Plan a Future Expense</div>
+    <div class="modal-sub" id="plan-modal-sub">Add a reminder for an upcoming expense. It won't affect your actual budget until you confirm it.</div>
+    <input type="hidden" id="plan-cat-id">
+    <label class="modal-label">Description</label>
+    <input class="sfield" type="text" id="plan-desc" placeholder="e.g. Show tickets with friend">
+    <label class="modal-label">Estimated amount ($)</label>
+    <input class="sfield" type="number" id="plan-amount" placeholder="85" min="0">
+    <label class="modal-label">Anticipated date (optional)</label>
+    <input class="sfield" type="date" id="plan-date">
+    <button class="modal-btn primary" onclick="savePlan()">Add to Plan</button>
+    <button class="modal-btn secondary" onclick="closePlanModal()">Cancel</button>
+  </div>
+</div>
+
 <!-- Ask Claude -->
 <div class="modal-overlay" id="ask-claude-modal">
   <div class="modal">
     <div class="modal-handle"></div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
       <div class="modal-title" style="margin-bottom:0;">✨ Ask Claude</div>
-      <button onclick="closeAskClaude()" style="background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer;padding:0;">×</button>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button onclick="clearChat()" style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:12px;color:var(--muted);cursor:pointer;font-family:Georgia,serif;">Clear</button>
+        <button onclick="closeAskClaude()" style="background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer;padding:0;">×</button>
+      </div>
     </div>
     <div class="modal-sub" id="ask-claude-sub">I know your budget. Ask me anything about it.</div>
     <div class="chat-wrap" id="chat-wrap"></div>
@@ -689,7 +720,11 @@
   <div class="modal">
     <div class="modal-handle"></div>
     <div class="modal-title">📷 Scan a Receipt</div>
-    <div class="modal-sub">Take a photo or choose from your camera roll. Claude will read it and suggest which category to update.</div>
+    <div class="modal-sub">Take a photo of a receipt or a deposit slip. Claude will read it and suggest what to update.</div>
+    <div style="display:flex;gap:0;margin-bottom:14px;border:1.5px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;">
+      <button id="scan-mode-expense" onclick="setScanMode('expense')" style="flex:1;padding:10px;font-size:14px;font-family:Georgia,serif;border:none;cursor:pointer;background:var(--navy);color:white;font-weight:bold;">💸 Expense</button>
+      <button id="scan-mode-deposit" onclick="setScanMode('deposit')" style="flex:1;padding:10px;font-size:14px;font-family:Georgia,serif;border:none;cursor:pointer;background:var(--bg);color:var(--text);">💰 Deposit</button>
+    </div>
     <div class="upload-area" onclick="document.getElementById('file-input').click()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
       <p>Tap to take a photo or choose from your library</p>
@@ -1141,7 +1176,7 @@
 
 <script>
 // ── Constants ─────────────────────────────────────────────────────────
-var APP_VERSION = 'v1.8-HISTCTX';
+var APP_VERSION = 'v1.9-PLANNER';
 
 var STORE_KEY = 'sophias_budget_v2';
 var HISTORY_KEY = 'sophias_history_v1';
@@ -1192,13 +1227,19 @@ function drawdownColor(spent, budget) {
 function updateDrawdown(id) {
   var spent = parseFloat(document.getElementById('s-'+id) ? document.getElementById('s-'+id).value : 0) || 0;
   var budget = VAR_DEFAULTS[id] || 0;
+  var planned = getPlannedTotal(id);
   var remVal = budget - spent;
   var remEl = document.getElementById('rem-'+id);
   var spentEl = document.getElementById('spent-'+id);
   if (!remEl) return;
   remEl.textContent = (remVal < 0 ? '-' : '') + fmt(remVal);
   remEl.className = 'dd-remaining ' + drawdownColor(spent, budget);
-  if (spentEl) spentEl.textContent = fmt(spent) + ' spent';
+  if (spentEl) {
+    var spentText = fmt(spent) + ' spent';
+    if (planned > 0) spentText += ' \u00b7 ' + fmt(planned) + ' planned';
+    spentEl.textContent = spentText;
+    spentEl.style.color = (planned > 0 && budget > 0 && (spent + planned) > budget) ? 'var(--warning)' : '';
+  }
 }
 
 function renderEntryLog(id) {
@@ -2167,7 +2208,151 @@ function renderProjection(history, avgLeft) {
   text.textContent = msg;
 }
 
-// ── Claude Chat ───────────────────────────────────────────────────────
+var PLANNED_KEY = 'sophias_planned_v1';
+function getPlanned() { try { return JSON.parse(localStorage.getItem(PLANNED_KEY)||'[]'); } catch(e){ return []; } }
+function savePlanned(arr) { try { localStorage.setItem(PLANNED_KEY, JSON.stringify(arr)); } catch(e){} }
+
+// ── Planned Expenses ──────────────────────────────────────────────────
+function openPlanModal(catId) {
+  document.getElementById('plan-cat-id').value = catId;
+  document.getElementById('plan-modal-sub').textContent = 'Planning for: ' + (categoryMap[catId]||catId) + '. This won\'t affect your budget until you confirm it.';
+  document.getElementById('plan-desc').value = '';
+  document.getElementById('plan-amount').value = '';
+  document.getElementById('plan-date').value = todayISO();
+  document.querySelector('#plan-modal .modal-btn.primary').onclick = savePlan;
+  document.getElementById('plan-modal').classList.add('open');
+}
+function closePlanModal() { document.getElementById('plan-modal').classList.remove('open'); }
+
+function savePlan() {
+  var catId = document.getElementById('plan-cat-id').value;
+  var desc = document.getElementById('plan-desc').value.trim();
+  var amount = parseFloat(document.getElementById('plan-amount').value)||0;
+  var date = document.getElementById('plan-date').value;
+  if (!desc) { showToast('Please add a description'); return; }
+  if (amount <= 0) { showToast('Please enter an amount'); return; }
+  var planned = getPlanned();
+  planned.push({ id: Date.now(), catId: catId, desc: desc, amount: amount, date: date });
+  savePlanned(planned);
+  closePlanModal();
+  renderAllPlanned();
+  update();
+  showToast('📅 Planned: ' + desc + ' — ' + fmt(amount));
+}
+
+function renderPlanned(catId) {
+  var el = document.getElementById('planned-'+catId);
+  if (!el) return;
+  var planned = getPlanned().filter(function(p){ return p.catId === catId; });
+  if (!planned.length) { el.innerHTML = ''; return; }
+  var today = new Date(); today.setHours(0,0,0,0);
+  el.innerHTML = '<div style="padding-top:6px;border-top:1px dashed var(--border);margin-top:4px;">'+
+    '<div style="font-size:11px;color:var(--warning);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">📅 Planned</div>'+
+    planned.map(function(p) {
+      var dateStr = p.date ? isoToLabel(p.date) : '';
+      var lapsed = p.date && new Date(p.date) < today;
+      return '<div class="planned-item">'+
+        '<span class="planned-label">'+ p.desc +(dateStr?' · '+dateStr:'')+(lapsed?' ⚠️':'')+'</span>'+
+        '<span class="planned-amount">'+fmt(p.amount)+'</span>'+
+        '<div class="planned-btns">'+
+          '<button class="planned-btn ok" onclick="confirmPlan('+p.id+')">✓</button>'+
+          '<button class="planned-btn" onclick="editPlan('+p.id+')">✏️</button>'+
+          '<button class="planned-btn del" onclick="deletePlan('+p.id+')">✕</button>'+
+        '</div></div>';
+    }).join('')+'</div>';
+}
+
+function renderAllPlanned() {
+  var allIds = variableSliders.concat(charitySliders).concat(optionalSliders);
+  allIds.forEach(function(id){ renderPlanned(id); });
+}
+
+function confirmPlan(planId) {
+  var planned = getPlanned();
+  var idx = -1;
+  for (var i=0;i<planned.length;i++){if(planned[i].id===planId){idx=i;break;}}
+  if (idx<0) return;
+  var p = planned[idx];
+  var storeEl = document.getElementById('s-'+p.catId);
+  if (storeEl) {
+    storeEl.value = Math.round(((parseFloat(storeEl.value)||0) + p.amount) * 100) / 100;
+    var log = getEntryLog();
+    if (!log[p.catId]) log[p.catId] = [];
+    log[p.catId].push({ amt: p.amount, date: p.date ? isoToLabel(p.date) : todayLabel() });
+    saveEntryLog(log);
+    renderEntryLog(p.catId);
+  }
+  planned.splice(idx,1);
+  savePlanned(planned);
+  renderAllPlanned();
+  save(); update();
+  showToast('✓ ' + p.desc + ' confirmed — ' + fmt(p.amount) + ' added to ' + (categoryMap[p.catId]||p.catId));
+}
+
+function deletePlan(planId) {
+  savePlanned(getPlanned().filter(function(p){ return p.id !== planId; }));
+  renderAllPlanned();
+  update();
+  showToast('Planned expense removed');
+}
+
+function editPlan(planId) {
+  var planned = getPlanned();
+  var p = null;
+  for (var i=0;i<planned.length;i++){if(planned[i].id===planId){p=planned[i];break;}}
+  if (!p) return;
+  document.getElementById('plan-cat-id').value = p.catId;
+  document.getElementById('plan-modal-sub').textContent = 'Editing plan for: ' + (categoryMap[p.catId]||p.catId);
+  document.getElementById('plan-desc').value = p.desc;
+  document.getElementById('plan-amount').value = p.amount;
+  document.getElementById('plan-date').value = p.date||'';
+  document.querySelector('#plan-modal .modal-btn.primary').onclick = function() {
+    var planned2 = getPlanned();
+    for (var j=0;j<planned2.length;j++){
+      if(planned2[j].id===planId){
+        planned2[j].desc = document.getElementById('plan-desc').value.trim();
+        planned2[j].amount = parseFloat(document.getElementById('plan-amount').value)||0;
+        planned2[j].date = document.getElementById('plan-date').value;
+        break;
+      }
+    }
+    savePlanned(planned2);
+    closePlanModal();
+    renderAllPlanned();
+    update();
+    showToast('Plan updated');
+    document.querySelector('#plan-modal .modal-btn.primary').onclick = savePlan;
+  };
+  document.getElementById('plan-modal').classList.add('open');
+}
+
+function checkLapsedPlanned() {
+  var planned = getPlanned();
+  var today = new Date(); today.setHours(0,0,0,0);
+  var lapsed = planned.filter(function(p){
+    if (!p.date) return false;
+    var d = new Date(p.date); d.setHours(0,0,0,0);
+    return d < today;
+  });
+  if (!lapsed.length) return;
+  var names = lapsed.map(function(p){
+    return '"'+p.desc+'" ('+fmt(p.amount)+' in '+(categoryMap[p.catId]||p.catId)+')';
+  }).join(', ');
+  var msg = 'Just a heads up — you have '+lapsed.length+' planned expense'+(lapsed.length>1?'s':'')+
+    ' past their anticipated date: '+names+
+    '. Would you like to confirm, adjust, or remove '+(lapsed.length>1?'them':'it')+'?';
+  addBubble(msg, 'claude');
+  document.getElementById('chat-wrap').scrollTop = document.getElementById('chat-wrap').scrollHeight;
+}
+
+function getPlannedTotal(catId) {
+  return getPlanned().filter(function(p){ return p.catId===catId; })
+    .reduce(function(a,p){ return a+p.amount; }, 0);
+}
+
+function getChatHistory() { try { return JSON.parse(localStorage.getItem(CHAT_KEY)||'[]'); } catch(e){ return []; } }
+function saveChatHistory(arr) { try { localStorage.setItem(CHAT_KEY, JSON.stringify(arr.slice(-40))); } catch(e){} }
+function clearChatHistory() { try { localStorage.removeItem(CHAT_KEY); } catch(e){} }
 var chatHistory = [];
 var lastProactiveTrigger = '';
 
@@ -2329,12 +2514,28 @@ function getSystemPrompt() {
 }
 
 function openAskClaude() {
-  chatHistory = [];
-  document.getElementById('chat-wrap').innerHTML = '';
-  document.getElementById('chat-quick-btns').style.display = 'grid';
-  document.getElementById('ask-claude-sub').textContent = 'I know your budget. Ask me anything about it.';
+  // Restore persisted chat history
+  chatHistory = getChatHistory();
+  var wrap = document.getElementById('chat-wrap');
+  wrap.innerHTML = '';
+  // Render existing bubbles
+  chatHistory.forEach(function(m) {
+    var div = document.createElement('div');
+    div.className = 'chat-bubble ' + (m.role === 'user' ? 'user' : 'claude');
+    div.textContent = m.content;
+    wrap.appendChild(div);
+  });
+  // Show quick buttons only if no prior chat
+  document.getElementById('chat-quick-btns').style.display = chatHistory.length === 0 ? 'grid' : 'none';
+  document.getElementById('ask-claude-sub').textContent = chatHistory.length === 0
+    ? 'I know your budget. Ask me anything about it.'
+    : 'Continuing our conversation — tap Clear to start fresh.';
   document.getElementById('chat-input').value = '';
   document.getElementById('ask-claude-modal').classList.add('open');
+  if (wrap.scrollHeight) wrap.scrollTop = wrap.scrollHeight;
+
+  // Check for lapsed planned expenses and surface as a reminder
+  setTimeout(checkLapsedPlanned, 400);
 }
 
 function openAskClaudeWithContext() {
@@ -2345,6 +2546,14 @@ function openAskClaudeWithContext() {
       sendQuick('Can you tell me more about this: ' + tipText);
     }, 300);
   }
+}
+
+function clearChat() {
+  chatHistory = [];
+  clearChatHistory();
+  document.getElementById('chat-wrap').innerHTML = '';
+  document.getElementById('chat-quick-btns').style.display = 'grid';
+  document.getElementById('ask-claude-sub').textContent = 'I know your budget. Ask me anything about it.';
 }
 
 function closeAskClaude() { document.getElementById('ask-claude-modal').classList.remove('open'); }
@@ -2444,6 +2653,7 @@ function sendMessage(userText) {
   }
   addBubble(userText, 'user');
   chatHistory.push({ role: 'user', content: userText });
+  saveChatHistory(chatHistory);
   var loadingBubble = addBubble('Thinking...', 'claude loading');
   document.getElementById('chat-send-btn').disabled = true;
 
@@ -2468,6 +2678,7 @@ function sendMessage(userText) {
     loadingBubble.textContent = displayReply;
     loadingBubble.className = 'chat-bubble claude';
     chatHistory.push({ role: 'assistant', content: reply });
+    saveChatHistory(chatHistory);
     if (actionMatch) {
       try {
         var action = JSON.parse(actionMatch[1].trim());
@@ -2533,11 +2744,19 @@ function triggerProactiveTip(trigger, context) {
 }
 
 // ── Scan ──────────────────────────────────────────────────────────────
+var scanMode = 'expense';
+function setScanMode(mode) {
+  scanMode = mode;
+  document.getElementById('scan-mode-expense').style.background = mode==='expense' ? 'var(--navy)' : 'var(--bg)';
+  document.getElementById('scan-mode-expense').style.color = mode==='expense' ? 'white' : 'var(--text)';
+  document.getElementById('scan-mode-expense').style.fontWeight = mode==='expense' ? 'bold' : 'normal';
+  document.getElementById('scan-mode-deposit').style.background = mode==='deposit' ? 'var(--success)' : 'var(--bg)';
+  document.getElementById('scan-mode-deposit').style.color = mode==='deposit' ? 'white' : 'var(--text)';
+  document.getElementById('scan-mode-deposit').style.fontWeight = mode==='deposit' ? 'bold' : 'normal';
+}
+
 function openScan() {
-  if (!getApiKey()) {
-    showToast('Add your API key in Settings → API Key first');
-    return;
-  }
+  if (!getApiKey()) { showToast('Add your API key in Settings → API Key first'); return; }
   document.getElementById('scan-modal').classList.add('open');
   ['scan-result','apply-btn'].forEach(function(id){ document.getElementById(id).style.display='none'; });
   document.getElementById('spinner').style.display='none';
@@ -2546,9 +2765,14 @@ function openScan() {
   document.getElementById('confirm-list').innerHTML='';
   document.getElementById('file-input').value='';
   pendingUpdates=[];
+  setScanMode('expense');
 }
 
-function closeScan() { document.getElementById('scan-modal').classList.remove('open'); }
+function closeScan() {
+  document.getElementById('scan-modal').classList.remove('open');
+  document.getElementById('apply-btn').textContent = '✓ Apply These Updates';
+  scanMode = 'expense';
+}
 
 function handleFile(e) {
   var file = e.target.files[0]; if (!file) return;
@@ -2581,12 +2805,20 @@ function analyzeReceipt(base64, mimeType) {
   document.getElementById('scan-error').style.display = 'none';
   ['scan-result','apply-btn'].forEach(function(id){ document.getElementById(id).style.display='none'; });
 
-  var catList = Object.keys(categoryMap).map(function(k){ return k+'('+categoryMap[k]+')'; }).join(', ');
-  var prompt = 'You are a helpful budget assistant. Analyze this receipt image carefully. '+
-    'Identify each purchased item and its cost. For each item, suggest the most appropriate budget category from this list: '+catList+'. '+
-    'Return ONLY a valid JSON array with no other text, markdown, or explanation. '+
-    'Format: [{"item":"item description","amount":12.50,"category":"category_id"}]. '+
-    'If the image is unreadable or is not a receipt, return an empty array: []';
+  var prompt;
+  if (scanMode === 'deposit') {
+    prompt = 'You are a budget assistant. Analyze this deposit slip or bank receipt. '+
+      'Identify the deposit amount and source if visible. '+
+      'Return ONLY a valid JSON object with no other text: {"amount":250.00,"source":"description of source or deposit"}. '+
+      'If unreadable, return: {"amount":0,"source":"unknown"}';
+  } else {
+    var catList = Object.keys(categoryMap).map(function(k){ return k+'('+categoryMap[k]+')'; }).join(', ');
+    prompt = 'You are a helpful budget assistant. Analyze this receipt image carefully. '+
+      'Identify each purchased item and its cost. For each item, suggest the most appropriate budget category from this list: '+catList+'. '+
+      'Return ONLY a valid JSON array with no other text, markdown, or explanation. '+
+      'Format: [{"item":"item description","amount":12.50,"category":"category_id"}]. '+
+      'If the image is unreadable or is not a receipt, return an empty array: []';
+  }
 
   fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -2611,16 +2843,45 @@ function analyzeReceipt(base64, mimeType) {
   .then(function(data) {
     document.getElementById('spinner').style.display = 'none';
     if (data.error) throw new Error(data.error.message || 'API error');
-    var text = (data.content && data.content[0] && data.content[0].text) || '[]';
-    var items = [];
-    try { items = JSON.parse(text.replace(/```json|```/g,'').trim()); } catch(e) {}
-    if (!Array.isArray(items)) items = [];
-    showConfirmation(items);
+    var text = (data.content && data.content[0] && data.content[0].text) || (scanMode==='deposit'?'{"amount":0,"source":"unknown"}':'[]');
+    text = text.replace(/```json|```/g,'').trim();
+    if (scanMode === 'deposit') {
+      var dep = {}; try { dep = JSON.parse(text); } catch(e){}
+      showDepositConfirmation(dep);
+    } else {
+      var items = []; try { items = JSON.parse(text); } catch(e){}
+      if (!Array.isArray(items)) items = [];
+      showConfirmation(items);
+    }
   })
   .catch(function(err) {
-    var msg = err && err.message ? err.message : 'Could not connect. Check your internet connection and try again.';
-    showScanError(msg);
+    showScanError(err && err.message ? err.message : 'Could not connect. Check your internet connection and try again.');
   });
+}
+
+function showDepositConfirmation(dep) {
+  var list = document.getElementById('confirm-list');
+  var amount = parseFloat(dep.amount)||0;
+  var source = dep.source || 'unknown';
+  var irregularOpts = [
+    {id:'i-house',label:"Mamma's House"},
+    {id:'i-chanting',label:'Chanting'},
+    {id:'i-editing',label:'Freelance Editing'},
+    {id:'i-interest',label:'Savings Interest'}
+  ];
+  var opts = irregularOpts.map(function(o){ return '<option value="'+o.id+'">'+o.label+'</option>'; }).join('');
+  list.innerHTML = '<div style="padding:12px 0;">' +
+    '<div style="font-size:15px;margin-bottom:12px;">Deposit detected: <strong>'+fmt(amount)+'</strong>' +
+    (source !== 'unknown' ? ' from '+source : '') + '</div>' +
+    '<label class="modal-label">Which income source?</label>' +
+    '<select class="sfield" id="deposit-income-cat">' + opts + '</select>' +
+    '<label class="modal-label">Amount ($)</label>' +
+    '<input class="sfield" type="number" id="deposit-amount" value="'+amount+'" min="0">' +
+    '</div>';
+  pendingUpdates = [{ type: 'deposit', source: source }];
+  document.getElementById('scan-result').style.display = 'block';
+  document.getElementById('apply-btn').textContent = '✓ Log as Income';
+  document.getElementById('apply-btn').style.display = 'block';
 }
 
 function showConfirmation(items) {
@@ -2648,12 +2909,26 @@ function showConfirmation(items) {
 }
 
 function applyConfirmed() {
+  if (scanMode === 'deposit' && pendingUpdates.length && pendingUpdates[0].type === 'deposit') {
+    var catId = document.getElementById('deposit-income-cat').value;
+    var amt = parseFloat(document.getElementById('deposit-amount').value)||0;
+    if (amt <= 0) { showScanError('Please enter a valid amount'); return; }
+    var storeEl = document.getElementById(catId);
+    if (storeEl) storeEl.value = Math.round(((parseFloat(storeEl.value)||0) + amt) * 100) / 100;
+    var ilog = getIncomeLog();
+    if (!ilog[catId]) ilog[catId] = [];
+    ilog[catId].push({ amt: amt, date: todayLabel() });
+    saveIncomeLog(ilog);
+    renderIncomeLog(catId);
+    save(); update(); closeScan();
+    showToast('✓ Deposit of ' + fmt(amt) + ' logged as income');
+    return;
+  }
   var today = todayLabel();
   pendingUpdates.forEach(function(item, i) {
     var sel = document.getElementById('cat-'+i); if (!sel) return;
     var catId = sel.value;
     var amt = parseFloat(item.amount) || 0;
-    // Add to drawdown system with today's date
     var storeEl = document.getElementById('s-'+catId);
     if (storeEl) {
       storeEl.value = Math.round(((parseFloat(storeEl.value)||0) + amt) * 100) / 100;
@@ -2666,6 +2941,7 @@ function applyConfirmed() {
   });
   save(); update(); closeScan();
   showToast('✓ ' + pendingUpdates.length + ' item' + (pendingUpdates.length===1?'':'s') + ' added from receipt');
+  document.getElementById('apply-btn').textContent = '✓ Apply These Updates';
 }
 
 // ── Settings JS ───────────────────────────────────────────────────────
@@ -3199,7 +3475,7 @@ function settingsClearAll() {
     if (!confirm('This will erase ALL budget data, history, and settings. Are you absolutely sure?')) return;
   }
   if (!confirm('Final confirmation: everything will be deleted and cannot be recovered. Continue?')) return;
-  var keys = [STORE_KEY,HISTORY_KEY,FUNDS_KEY,ROLLOVER_KEY,PIN_KEY,SETTINGS_KEY,MEMO_KEY,CONTACT_KEY,LIMITS_KEY,TRIP_KEY,ENTRY_LOG_KEY,INCOME_LOG_KEY,GOALS_MONTHLY_KEY,API_KEY_KEY,'sophias_vardefaults_v1'];
+  var keys = [STORE_KEY,HISTORY_KEY,FUNDS_KEY,ROLLOVER_KEY,PIN_KEY,SETTINGS_KEY,MEMO_KEY,CONTACT_KEY,LIMITS_KEY,TRIP_KEY,ENTRY_LOG_KEY,INCOME_LOG_KEY,GOALS_MONTHLY_KEY,API_KEY_KEY,PLANNED_KEY,CHAT_KEY,'sophias_vardefaults_v1'];
   keys.forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} });
   closeSettings(); location.reload();
 }
@@ -3279,6 +3555,7 @@ applyToggles();
 })();
 update();
 renderAllLogs();
+renderAllPlanned();
 </script>
 </body>
 </html>
