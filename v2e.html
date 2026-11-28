@@ -1,0 +1,1766 @@
+<!doctype html>
+<!--
+  BUDGET TRACKER (Sophia's Budget) - v2.0-LEDGER
+  CURRENT VERSION: v2.0-LEDGER, Build E (stage 5: migration)
+  The same label shows at the bottom of every screen ("Current version: ...").
+
+  VERSION HISTORY (newest first)
+  Build E  stage 5  Migration: Admin tab > "Import from the old app". Loads the backup file made by backup.html
+                    (from Sophia's phone), shows what was found, runs a test that saves nothing, then imports
+                    everything in one all-or-nothing step: filed months as recorded, goals, planned expenses,
+                    trip spend, this month's entries, and one visible adjustment that sets the agreed opening
+                    balance. Runs once. Requires migration_stage5.sql to be run first.
+  Build D  stage 4  Assistant: Ask Claude chat (saved, visible to admins), daily tip, receipt and deposit
+                    scanning. All Claude calls go through the "assistant" Edge Function; no API key on any
+                    device. Bigger AI-proposed changes become approval requests. Requires the function
+                    to be deployed (see assistant_function.ts).
+  Build C  stage 3  Oversight: Activity tab (every change, who and when), Requests (members ask,
+                    admins approve or decline), Admin tab (balance adjustments, reopen a filed month,
+                    trip cap, access list), recovery-plan card when the balance is below zero.
+  Build B  stage 2  Core budget: entries with date confirm, undo (never delete), planned expenses,
+                    goals and trip fund, filing a month, filed-months list, set-budget limits.
+  Build A  stage 1  Google sign-in, role detection (admin / member), running balance, budget lines.
+
+  RULE FOR EVERY UPDATE: change the CURRENT VERSION line above, add a history entry,
+  and change VERSION in the script below so the site label matches.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B2A4A">
+<title>Budget Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  :root {
+    --navy: #1B2A4A; --gold: #B8975A; --bg: #F5F1EA; --card: #FFFFFF;
+    --text: #1B2A4A; --muted: #6B7080; --border: #E0D9CE;
+    --success: #2E7D52; --warning: #8A5A00; --danger: #7C3030;
+    --radius: 14px; --radius-sm: 9px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { max-width: 100%; }
+  body { font-family: Georgia, 'Times New Roman', serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; padding-bottom: 60px; }
+  .hidden { display: none !important; }
+  button, input, select { font-family: Georgia, serif; }
+
+  /* header + tabs */
+  .hdr { background: var(--navy); color: #fff; padding: 14px 16px 10px; padding-top: max(14px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; }
+  .hdr-title { flex: 1; min-width: 0; }
+  .hdr-title h1 { font-size: 19px; font-weight: bold; }
+  .hdr-title .sub { font-size: 12px; color: rgba(255,255,255,.65); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { font-size: 11px; font-weight: bold; letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 20px; background: var(--gold); color: var(--navy); white-space: nowrap; }
+  .badge.member { background: rgba(255,255,255,.18); color: #fff; }
+  .hdr-btn { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .tabs { background: var(--navy); display: grid; grid-template-columns: repeat(5, 1fr); position: sticky; top: 0; z-index: 5; }
+  .chip.no { background: #F6E3E3; color: var(--danger); }
+  .tab-btn { padding: 11px 2px; text-align: center; font-size: 12.5px; color: rgba(255,255,255,.55); cursor: pointer; border: none; background: none; border-bottom: 3px solid transparent; }
+  .tab-btn.on { color: #fff; border-bottom-color: var(--gold); font-weight: bold; }
+
+  /* layout */
+  .wrap { padding: 14px 14px 0; max-width: 560px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; font-weight: normal; }
+  .big { font-size: 32px; font-weight: bold; }
+  .neg { color: var(--danger); } .pos { color: var(--success); } .amber { color: var(--warning); }
+  .note { font-size: 13px; color: var(--muted); line-height: 1.45; margin-top: 6px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
+  .row:last-child { border-bottom: none; }
+  .row .amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row .lbl, .dd .lbl { min-width: 0; overflow-wrap: anywhere; }
+  .row.total { font-weight: bold; border-top: 2px solid var(--navy); border-bottom: none; margin-top: 4px; padding-top: 10px; }
+  .sec-title { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--gold); margin: 14px 0 4px; font-weight: bold; }
+  .sec-title.first { margin-top: 0; }
+
+  /* month nav */
+  .mnav { display: flex; align-items: center; gap: 8px; }
+  .mnav .mtitle { flex: 1; text-align: center; font-size: 18px; font-weight: bold; }
+  .navbtn { background: var(--bg); border: 1.5px solid var(--border); border-radius: var(--radius-sm); width: 44px; height: 40px; font-size: 18px; color: var(--text); cursor: pointer; }
+  .navbtn:disabled { opacity: .3; cursor: default; }
+  .chip { display: inline-block; font-size: 11px; font-weight: bold; padding: 3px 9px; border-radius: 20px; letter-spacing: .03em; text-transform: uppercase; }
+  .chip.filed { background: #E6F2EA; color: var(--success); }
+  .chip.open { background: #FBF1DC; color: var(--warning); }
+
+  /* drawdown rows */
+  .dd { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .dd:last-child { border-bottom: none; }
+  .dd-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 16px; }
+  .dd-top .rem { font-weight: bold; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dd-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .dd-ctl { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+  .dd-act { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .inp { flex: 1; min-width: 0; font-size: 16px; padding: 9px 10px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); -webkit-appearance: none; appearance: none; width: 100%; }
+  .btn { background: var(--navy); color: #fff; border: none; border-radius: var(--radius-sm); padding: 10px 16px; font-size: 14px; font-weight: bold; cursor: pointer; white-space: nowrap; }
+  .btn.ok { background: var(--success); }
+  .btn.danger { background: var(--danger); }
+  .btn.ghost { background: none; color: var(--text); border: 1.5px solid var(--border); font-weight: normal; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .sbtn { background: none; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12px; color: var(--text); cursor: pointer; }
+  .sbtn.warn { border-color: var(--warning); color: var(--warning); }
+  .sbtn.danger { border-color: var(--danger); color: var(--danger); }
+  .inline { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; margin-top: 8px; }
+  .inline .q { font-size: 14px; margin-bottom: 8px; line-height: 1.4; }
+  .inline .fr { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
+  .inline .fr:last-child { margin-bottom: 0; }
+  .log { margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 6px; }
+  .log-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; padding: 5px 0; flex-wrap: wrap; }
+  .log-row .meta { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  .log-row .meta small { color: var(--muted); display: block; font-size: 11px; }
+  .log-row.void .meta, .log-row.void .la { text-decoration: line-through; color: var(--muted); }
+  .bar { height: 8px; background: var(--bg); border-radius: 6px; overflow: hidden; margin: 8px 0 4px; }
+  .bar > i { display: block; height: 100%; background: var(--gold); }
+  .bar.over > i { background: var(--danger); }
+
+  /* login + misc */
+  .login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px 22px; text-align: center; }
+  .login .logo { width: 84px; height: 84px; margin-bottom: 18px; }
+  .login h1 { font-size: 26px; margin-bottom: 8px; }
+  .login p { color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 320px; margin-bottom: 26px; }
+  .g-btn { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 14px 20px; font-size: 16px; font-weight: bold; cursor: pointer; width: 100%; max-width: 320px; }
+  .g-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .err { background: #FBEFEF; border: 1px solid #E8C6C6; color: var(--danger); border-radius: var(--radius-sm); padding: 12px 14px; font-size: 14px; line-height: 1.45; margin-bottom: 14px; overflow-wrap: anywhere; }
+  .ver { text-align: center; font-size: 12px; color: var(--muted); margin-top: 18px; padding: 0 12px; letter-spacing: .02em; }
+  .spinner { text-align: center; color: var(--muted); padding: 60px 20px; font-size: 15px; }
+  /* stage 4: dock, chat, scan */
+  body.app-on { padding-bottom: 92px; }
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 10px; padding: 10px 14px; padding-bottom: max(10px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border); }
+  .dock .btn { flex: 1; font-size: 15px; padding: 13px 10px; }
+  .btn.gold { background: var(--gold); color: var(--navy); }
+  .overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; height: 100vh; height: 100dvh; z-index: 40; background: var(--bg); display: flex; flex-direction: column; }
+  .ov-hdr { background: var(--navy); color: #fff; padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; }
+  .ov-hdr h1 { flex: 1; font-size: 18px; }
+  .ov-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .privacy-note { font-size: 12px; color: var(--muted); text-align: center; padding: 6px 14px; background: #FBF7EF; border-bottom: 1px solid var(--border); }
+  .chat-msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; margin: 0 auto; }
+  .bubble { max-width: 88%; padding: 10px 13px; border-radius: 14px; font-size: 16px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bubble.user { align-self: flex-end; background: var(--navy); color: #fff; border-bottom-right-radius: 4px; }
+  .bubble.claude { align-self: flex-start; background: #fff; border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .bubble.loading { color: var(--muted); font-style: italic; }
+  .bubble.note { align-self: center; background: #E6F2EA; color: var(--success); font-size: 13px; border-radius: 20px; }
+  .bubble.fail { align-self: center; background: #FBEFEF; color: var(--danger); font-size: 13px; border-radius: 12px; text-align: center; }
+  .chat-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 14px 10px; width: 100%; max-width: 560px; margin: 0 auto; }
+  .chat-quick button { padding: 11px 10px; font-size: 14px; background: #fff; border: 1.5px solid var(--border); border-radius: var(--radius-sm); text-align: left; color: var(--text); cursor: pointer; line-height: 1.3; }
+  .chat-in { display: flex; gap: 8px; padding: 10px 14px; padding-bottom: max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; }
+  .tipcard { border-left: 4px solid var(--gold); }
+  .tipcard.urgent { border-left-color: var(--danger); }
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 10px 18px; border-radius: 22px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 50; max-width: 90%; text-align: center; }
+  #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="v-loading" class="spinner">Loading…</div>
+
+<!-- LOGIN -->
+<div id="v-login" class="login hidden">
+  <svg class="logo" viewBox="0 0 192 192" xmlns="http://www.w3.org/2000/svg"><rect width="192" height="192" rx="40" fill="#1B2A4A"/><circle cx="96" cy="96" r="58" fill="none" stroke="#B8975A" stroke-width="7"/><text x="96" y="115" text-anchor="middle" font-family="Georgia,serif" font-size="78" font-weight="bold" fill="#B8975A">S</text></svg>
+  <h1>Budget Tracker</h1>
+  <p>A private family budget. Sign in with the Google account your family administrator invited.</p>
+  <div id="login-err" class="err hidden" style="max-width:320px;text-align:left;"></div>
+  <button class="g-btn" id="btn-google">
+    <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+    Sign in with Google
+  </button>
+  <div class="ver" id="ver-login"></div>
+</div>
+
+<!-- NOT A MEMBER -->
+<div id="v-denied" class="login hidden">
+  <h1>Not on the invite list</h1>
+  <p id="denied-msg"></p>
+  <button class="btn" id="btn-denied-out">Sign out</button>
+</div>
+
+<!-- APP -->
+<div id="v-app" class="hidden">
+  <div class="hdr">
+    <div class="hdr-title">
+      <h1 id="app-household">Budget Tracker</h1>
+      <div class="sub" id="app-who"></div>
+    </div>
+    <span class="badge" id="app-role"></span>
+    <button class="hdr-btn" id="btn-out">Sign out</button>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn on" data-tab="budget">Budget</button>
+    <button class="tab-btn" data-tab="goals">Goals</button>
+    <button class="tab-btn" data-tab="months">Months</button>
+    <button class="tab-btn" data-tab="activity">Activity</button>
+    <button class="tab-btn" data-tab="admin">Admin</button>
+  </div>
+  <div class="wrap">
+    <div id="app-err" class="err hidden"></div>
+    <div id="app-body"></div>
+    <div class="ver" id="ver-app"></div>
+  </div>
+</div>
+<div id="dock" class="dock hidden">
+  <button class="btn" data-act="chat-open">✨ Ask Claude</button>
+  <button class="btn gold" data-act="scan-open">📷 Scan</button>
+</div>
+
+<div id="chat" class="overlay hidden">
+  <div class="ov-hdr"><h1>Ask Claude</h1><button class="hdr-btn" data-act="chat-new">New chat</button><button class="hdr-btn" data-act="chat-close">Close</button></div>
+  <div class="privacy-note">Your conversations are saved, and the administrators can read them.</div>
+  <div class="chat-msgs" id="chat-msgs"></div>
+  <div class="chat-quick hidden" id="chat-quick">
+    <button data-act="chat-quick" data-key="0">How am I doing this month?</button>
+    <button data-act="chat-quick" data-key="1">Where do I tend to overspend?</button>
+    <button data-act="chat-quick" data-key="2">What should I do with my leftover?</button>
+    <button data-act="chat-quick" data-key="3">Help me plan an expense</button>
+  </div>
+  <div class="chat-in"><input class="inp" id="chat-input" placeholder="Ask about your budget…" maxlength="1500" enterkeyhint="send" autocomplete="off"><button class="btn" id="chat-send" data-act="chat-send">Send</button></div>
+</div>
+
+<div id="scan" class="overlay hidden">
+  <div class="ov-hdr"><h1>Scan</h1><button class="hdr-btn" data-act="scan-close">Close</button></div>
+  <div class="ov-body" id="scan-body"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var VERSION = 'v2.0-LEDGER, Build E (stage 5: migration)';
+  var SUPABASE_URL = 'https://cawhsptfydopvcdbvfvn.supabase.co';
+  // Publishable key: safe in a public page. Data is protected by database rules, not by hiding this.
+  var SUPABASE_KEY = 'sb_publishable_orpqCVq_WwcNJg4iZKGeug_TSQ3l_P9';
+
+  var SECTION_LABEL = {
+    income_fixed: 'Fixed income', income_irregular: 'Other income', fixed: 'Fixed expenses',
+    variable: 'Variable essentials', charity: 'Charitable giving', optional: 'Optional and occasional', buffer: 'Savings buffer'
+  };
+  var DRAWDOWN = ['variable', 'charity', 'optional'];
+  var TX_COLS = 'id, kind, category_key, goal_id, amount, occurred_on, month_start, note, created_by, created_at, voided_at, voided_by, void_reason';
+
+  var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }
+  });
+
+  var S = null;
+  function freshState() {
+    return {
+      user: null, member: null, hid: null, isAdmin: false, loaded: false, busy: false,
+      members: {}, cats: [], txs: [], goalTx: [], tripTx: [], closes: {}, goals: [], planned: [], settings: {}, balance: 0,
+      tab: 'budget', ym: thisYm(),
+      open: {},            // expanded entry logs
+      draft: null,         // {key, amount}: add-entry confirm row
+      planForm: null,      // {key}
+      editDef: null,       // category key being edited
+      voidId: null,        // entry awaiting undo confirm
+      confirmFile: false,
+      goalForm: false, editGoal: null, archiveGoal: null, tripForm: null,
+      audit: [], auditN: 40, adjs: [], reqs: [], reqType: 'set_default',
+      apprId: null, apprAct: null, adjDraft: null, reopenMs: null,
+      tip: null, chatBusy: false, scan: null,
+      imp: null, impErr: ''
+    };
+  }
+  S = freshState();
+
+  // ---------- helpers ----------
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function r2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function money(n) {
+    var v = r2(n);
+    var s = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (v < 0 ? '-$' : '$') + s;
+  }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function thisYm() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+  function shiftYm(ym, delta) {
+    var p = ym.split('-'); var d = new Date(Number(p[0]), Number(p[1]) - 1 + delta, 1);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1);
+  }
+  function ymLabel(ym) {
+    var p = ym.split('-'); return new Date(Number(p[0]), Number(p[1]) - 1, 1)
+      .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }
+  function lastDay(ym) {
+    var p = ym.split('-'); return new Date(Number(p[0]), Number(p[1]), 0).getDate();
+  }
+  function defaultDateFor(ym) {
+    var today = ymd(new Date());
+    if (today.slice(0, 7) === ym) return today;
+    return ym + '-' + pad(lastDay(ym));
+  }
+  function shortDate(s) {
+    var p = String(s).split('-'); return Number(p[1]) + '/' + Number(p[2]);
+  }
+  function parseAmount(v) {
+    var n = parseFloat(String(v).replace(/[$,\s]/g, ''));
+    if (!isFinite(n) || n <= 0 || n > 10000000) return null;
+    return r2(n);
+  }
+  function show(view) {
+    ['v-loading', 'v-login', 'v-denied', 'v-app'].forEach(function (id) { $(id).classList.add('hidden'); });
+    $(view).classList.remove('hidden');
+    $('dock').classList.toggle('hidden', view !== 'v-app');
+    document.body.classList.toggle('app-on', view === 'v-app');
+  }
+  function showErr(boxId, msg) { var b = $(boxId); b.textContent = msg; b.classList.remove('hidden'); }
+  function clearErr() { $('app-err').classList.add('hidden'); }
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('on'); }, 2200);
+  }
+  function friendly(e) {
+    var m = (e && e.message) ? e.message : String(e);
+    if (!navigator.onLine) return 'You appear to be offline. Nothing was saved. Try again when you have a connection.';
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Could not reach the server. Nothing was saved. Check your connection and try again.';
+    return m;
+  }
+  function catByKey(k) { for (var i = 0; i < S.cats.length; i++) if (S.cats[i].key === k) return S.cats[i]; return null; }
+  function catsIn(sec) { return S.cats.filter(function (c) { return c.section === sec; }); }
+  function who(uid) { return S.members[uid] || 'Someone'; }
+  function filedRow(ym) { return S.closes[ym + '-01'] || null; }
+  function prevYm() { return shiftYm(thisYm(), -1); }
+
+  // ---------- auth ----------
+  function signIn() {
+    $('login-err').classList.add('hidden');
+    var redirect = window.location.origin + window.location.pathname;
+    sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect } })
+      .then(function (r) { if (r.error) showErr('login-err', 'Sign-in failed: ' + r.error.message); });
+  }
+  function signOut() {
+    sb.auth.signOut().then(function () {
+      $('chat').classList.add('hidden'); $('scan').classList.add('hidden'); document.body.style.overflow = '';
+      S = freshState(); show('v-login');
+    });
+  }
+
+  // ---------- data loading ----------
+  function ck(r) { if (r.error) throw r.error; return r.data || []; }
+
+  function loadAll() {
+    var hid = S.hid;
+    var from13 = shiftYm(thisYm(), -13) + '-01';
+    var jan = new Date().getFullYear() + '-01-01';
+    return Promise.all([
+      sb.rpc('running_balance', { hid: hid }).then(function (r) { if (r.error) throw r.error; return Number(r.data) || 0; }),
+      sb.from('categories').select('key, label, section, default_amount, sort_order').eq('household_id', hid).order('sort_order', { ascending: true }).then(ck),
+      sb.from('household_members').select('user_id, display_name, role').eq('household_id', hid).then(ck),
+      sb.from('transactions').select(TX_COLS).eq('household_id', hid).gte('month_start', from13)
+        .order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(1000).then(ck),
+      sb.from('transactions').select('goal_id, amount').eq('household_id', hid).eq('kind', 'goal').is('voided_at', null).limit(1000).then(ck),
+      sb.from('transactions').select(TX_COLS).eq('household_id', hid).eq('kind', 'trip').gte('occurred_on', jan)
+        .order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(1000).then(ck),
+      sb.from('month_closes').select('month_start, snapshot, memo, closed_at, closed_by').eq('household_id', hid).order('month_start', { ascending: false }).then(ck),
+      sb.from('goals').select('id, name, target, deadline, created_by').eq('household_id', hid).is('archived_at', null).order('created_at', { ascending: true }).then(ck),
+      sb.from('planned_expenses').select('id, category_key, description, amount, planned_for, status').eq('household_id', hid).eq('status', 'pending').order('created_at', { ascending: true }).then(ck),
+      sb.from('settings').select('key, value').eq('household_id', hid).then(ck),
+      sb.from('audit_log').select('id, actor, action, table_name, row_ref, old_row, new_row, at').eq('household_id', hid)
+        .order('at', { ascending: false }).limit(300).then(ck),
+      sb.from('transactions').select(TX_COLS).eq('household_id', hid).eq('kind', 'adjustment')
+        .order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(200).then(ck),
+      sb.from('approval_requests').select('id, requested_by, summary, action, status, decided_by, decided_at, created_at').eq('household_id', hid)
+        .order('created_at', { ascending: false }).limit(100).then(ck)
+    ]).then(function (r) {
+      S.balance = r[0]; S.cats = r[1];
+      S.members = {}; r[2].forEach(function (m) { S.members[m.user_id] = m.display_name; });
+      S.txs = r[3]; S.goalTx = r[4]; S.tripTx = r[5];
+      S.closes = {}; r[6].forEach(function (c) { S.closes[c.month_start] = c; });
+      S.goals = r[7]; S.planned = r[8];
+      S.settings = {}; r[9].forEach(function (s) { S.settings[s.key] = s.value; });
+      S.audit = r[10]; S.adjs = r[11]; S.reqs = r[12];
+      S.loaded = true;
+    });
+  }
+
+  function refresh() {
+    return loadAll().then(render).catch(function (e) { showErr('app-err', 'Could not load your budget: ' + friendly(e)); });
+  }
+
+  // ---------- month math (mirrors the server's close_month, for live display) ----------
+  function monthTxs(ym) { var ms = ym + '-01'; return S.txs.filter(function (t) { return t.month_start === ms; }); }
+  function calc(ym) {
+    var live = monthTxs(ym).filter(function (t) { return !t.voided_at; });
+    var spentBy = {}, incBy = {}, goals = 0, inc = 0;
+    live.forEach(function (t) {
+      var a = Number(t.amount) || 0;
+      if (t.kind === 'expense') spentBy[t.category_key] = r2((spentBy[t.category_key] || 0) + a);
+      else if (t.kind === 'income') { incBy[t.category_key] = r2((incBy[t.category_key] || 0) + a); inc += a; }
+      else if (t.kind === 'goal') goals += a;
+    });
+    var incFixed = 0; catsIn('income_fixed').forEach(function (c) { incFixed += Number(c.default_amount); });
+    var income = r2(incFixed + inc);
+    var stew = Math.ceil(income * 0.04 / 10) * 10;
+    var fixed = stew; catsIn('fixed').forEach(function (c) { fixed += Number(c.default_amount); });
+    var secSpent = { variable: 0, charity: 0, optional: 0 };
+    Object.keys(spentBy).forEach(function (k) { var c = catByKey(k); if (c && secSpent[c.section] != null) secSpent[c.section] += spentBy[k]; });
+    var bufCat = catByKey('buffer'); var buf = bufCat ? Number(bufCat.default_amount) : 100;
+    var total = r2(fixed + secSpent.variable + secSpent.charity + secSpent.optional + goals + buf);
+    return { income: income, incFixed: incFixed, stew: stew, fixed: r2(fixed), spentBy: spentBy, incBy: incBy,
+      variable: r2(secSpent.variable), charity: r2(secSpent.charity), optional: r2(secSpent.optional),
+      goals: r2(goals), buffer: buf, total: total, remaining: r2(income - total) };
+  }
+  function plannedBy(ym) {
+    var cur = thisYm(), out = {};
+    S.planned.forEach(function (p) {
+      var pm = p.planned_for ? String(p.planned_for).slice(0, 7) : cur;
+      if (pm === ym) out[p.category_key] = r2((out[p.category_key] || 0) + Number(p.amount));
+    });
+    return out;
+  }
+  function canWrite(ym) {
+    if (S.isAdmin) return true;
+    if (filedRow(ym)) return false;
+    return ym >= prevYm() && ym <= thisYm();
+  }
+  function canVoid(t) {
+    if (t.voided_at) return false;
+    if (S.isAdmin) return true;
+    if (t.kind === 'adjustment') return false;
+    if (t.created_by !== S.user.id) return false;
+    if (Date.now() - new Date(t.created_at).getTime() > 48 * 3600 * 1000) return false;
+    return !S.closes[t.month_start];
+  }
+  function canEditDefault(c) {
+    if (S.isAdmin) return true;
+    return ['variable', 'charity', 'optional', 'buffer'].indexOf(c.section) >= 0;
+  }
+
+  // ---------- rendering ----------
+  function entryLog(list) {
+    if (!list.length) return '<div class="note">No entries yet.</div>';
+    var h = '<div class="log">';
+    list.forEach(function (t) {
+      var v = !!t.voided_at;
+      h += '<div class="log-row' + (v ? ' void' : '') + '"><div class="meta">' + shortDate(t.occurred_on) + ' · ' + esc(who(t.created_by)) +
+        (t.note ? ' · ' + esc(t.note) : '') +
+        (v ? '<small>Undone by ' + esc(who(t.voided_by || '')) + (t.void_reason ? ': ' + esc(t.void_reason) : '') + '</small>' : '') + '</div>' +
+        '<div class="la">' + money(t.amount) + '</div>';
+      if (canVoid(t)) {
+        if (S.voidId === t.id) {
+          h += '<div class="inline" style="width:100%"><div class="q">Undo this ' + money(t.amount) + ' entry? It stays on the record, marked as undone.</div>' +
+            '<div class="fr"><input class="inp" id="void-reason" placeholder="Reason (optional)" maxlength="120"></div>' +
+            '<div class="fr"><button class="btn danger" data-act="void-yes" data-id="' + esc(t.id) + '">Yes, undo it</button>' +
+            '<button class="btn ghost" data-act="void-no">Keep it</button></div></div>';
+        } else {
+          h += '<button class="sbtn danger" data-act="void-ask" data-id="' + esc(t.id) + '">Undo</button>';
+        }
+      }
+      h += '</div>';
+    });
+    return h + '</div>';
+  }
+
+  function addControls(c, write, ym) {
+    var d = S.draft;
+    if (d && d.key === c.key) {
+      var dd = defaultDateFor(ym), first = ym + '-01', last = ym + '-' + pad(lastDay(ym));
+      return '<div class="inline"><div class="q">Add <b>' + money(d.amount) + '</b> to ' + esc(c.label) + '?</div>' +
+        '<div class="fr"><input class="inp" type="date" id="draft-date" value="' + dd + '" min="' + first + '" max="' + last + '">' +
+        '<input class="inp" id="draft-note" placeholder="Note (optional)" maxlength="120"></div>' +
+        '<div class="fr"><button class="btn ok" data-act="draft-yes">Confirm</button><button class="btn ghost" data-act="draft-no">Cancel</button></div></div>';
+    }
+    if (!write) return '';
+    return '<div class="dd-ctl"><input class="inp" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Amount $" data-amt="' + esc(c.key) + '">' +
+      '<button class="btn" data-act="draft-start" data-key="' + esc(c.key) + '">+ Add</button></div>';
+  }
+
+  function ddRow(c, ctx, ym, write) {
+    var spent = ctx.spentBy[c.key] || 0, plan = ctx.plan[c.key] || 0;
+    var left = r2(Number(c.default_amount) - spent);
+    var logs = monthTxs(ym).filter(function (t) { return t.category_key === c.key && t.kind === 'expense'; });
+    var h = '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(c.label) + '</span><span class="rem ' + (left < 0 ? 'neg' : 'pos') + '">' + money(left) + ' left</span></div>' +
+      '<div class="dd-sub">Budget ' + money(c.default_amount) + ' · spent ' + money(spent) +
+      (plan ? ' · <span class="amber">planned ' + money(plan) + '</span>' : '') + '</div>';
+
+    if (S.planForm && S.planForm.key === c.key) {
+      h += '<div class="inline"><div class="q">Plan an upcoming expense for ' + esc(c.label) + '</div>' +
+        '<div class="fr"><input class="inp" id="plan-desc" placeholder="What is it?" maxlength="80"></div>' +
+        '<div class="fr"><input class="inp" id="plan-amt" type="number" inputmode="decimal" step="0.01" placeholder="Amount $">' +
+        '<input class="inp" id="plan-date" type="date" value="' + defaultDateFor(ym) + '"></div>' +
+        '<div class="fr"><button class="btn" data-act="plan-save">Save plan</button><button class="btn ghost" data-act="plan-cancel">Cancel</button></div></div>';
+    } else if (S.editDef === c.key) {
+      h += defEditor(c);
+    } else {
+      h += addControls(c, write, ym);
+      h += '<div class="dd-act">' +
+        '<button class="sbtn" data-act="toggle-log" data-key="' + esc(c.key) + '">' + (S.open[c.key] ? 'Hide' : 'Entries') + ' (' + logs.length + ')</button>' +
+        (write && !S.draft ? '<button class="sbtn warn" data-act="plan-open" data-key="' + esc(c.key) + '">📅 Plan</button>' : '') +
+        (canEditDefault(c) && !S.draft ? '<button class="sbtn" data-act="def-edit" data-key="' + esc(c.key) + '">Set budget</button>' : '') + '</div>';
+    }
+    if (S.open[c.key]) h += entryLog(logs);
+    return h + '</div>';
+  }
+
+  function defEditor(c) {
+    var minNote = c.section === 'buffer' ? ' The savings buffer cannot go below $100.' : '';
+    return '<div class="inline"><div class="q">Monthly budget for ' + esc(c.label) + '.' + minNote + '</div>' +
+      '<div class="fr"><input class="inp" id="def-amt" type="number" inputmode="decimal" step="1" min="0" value="' + esc(Number(c.default_amount)) + '"></div>' +
+      '<div class="fr"><button class="btn" data-act="def-save" data-key="' + esc(c.key) + '">Save</button><button class="btn ghost" data-act="def-cancel">Cancel</button></div></div>';
+  }
+
+  function incomeRow(c, ctx, ym, write) {
+    var got = ctx.incBy[c.key] || 0;
+    var logs = monthTxs(ym).filter(function (t) { return t.category_key === c.key && t.kind === 'income'; });
+    var h = '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(c.label) + '</span><span class="rem pos">' + money(got) + '</span></div>';
+    h += addControls(c, write, ym);
+    h += '<div class="dd-act"><button class="sbtn" data-act="toggle-log" data-key="' + esc(c.key) + '">' + (S.open[c.key] ? 'Hide' : 'Entries') + ' (' + logs.length + ')</button></div>';
+    if (S.open[c.key]) h += entryLog(logs);
+    return h + '</div>';
+  }
+
+  function renderBudget() {
+    var ym = S.ym, write = canWrite(ym), filed = filedRow(ym), ctx = calc(ym); ctx.plan = plannedBy(ym);
+    var snap = filed ? filed.snapshot : null;
+    var h = '';
+
+    h += '<div id="tip-slot">' + tipHtml() + '</div>';
+
+    // month navigator
+    var minYm = shiftYm(thisYm(), -12);
+    h += '<div class="card"><div class="mnav"><button class="navbtn" data-act="month-prev"' + (ym <= minYm ? ' disabled' : '') + '>‹</button>' +
+      '<div class="mtitle">' + esc(ymLabel(ym)) + '</div>' +
+      '<button class="navbtn" data-act="month-next"' + (ym >= thisYm() ? ' disabled' : '') + '>›</button></div>' +
+      '<div style="text-align:center;margin-top:8px"><span class="chip ' + (filed ? 'filed' : 'open') + '">' + (filed ? 'Filed' : 'Open') + '</span></div>' +
+      (!write && !S.isAdmin ? '<div class="note" style="text-align:center">' + (filed ? 'This month is filed and locked.' : 'Entries are limited to this month and last month.') + '</div>' : '') +
+      (filed && S.isAdmin ? '<div class="note" style="text-align:center">Filed. Entries you add as an admin need a re-file to update the totals.</div>' : '') + '</div>';
+
+    // running balance + month summary
+    var rem = snap ? Number(snap.remaining) : ctx.remaining;
+    h += '<div class="card"><h2>Running balance</h2><div class="big ' + (S.balance < 0 ? 'neg' : (S.balance > 0 ? 'pos' : '')) + '">' + money(S.balance) + '</div>' +
+      '<div class="note">Carried forward from every filed month, plus administrator adjustments. The database calculates it; it cannot be typed over.</div></div>';
+
+    h += recoveryCard();
+    h += '<div class="card"><h2>' + (filed ? 'Filed summary' : 'Left this month so far') + '</h2><div class="big ' + (rem < 0 ? 'neg' : 'pos') + '">' + money(rem) + '</div>';
+    var s = snap || { income: ctx.income, fixed: ctx.fixed, variable: ctx.variable, charity: ctx.charity, optional: ctx.optional, goals: ctx.goals, savings: ctx.buffer, total: ctx.total };
+    h += '<div style="margin-top:8px">' +
+      '<div class="row"><span class="lbl">Income</span><span class="amt">' + money(s.income) + '</span></div>' +
+      '<div class="row"><span class="lbl">Fixed expenses and stewardship</span><span class="amt">' + money(s.fixed) + '</span></div>' +
+      '<div class="row"><span class="lbl">Variable essentials</span><span class="amt">' + money(s.variable) + '</span></div>' +
+      '<div class="row"><span class="lbl">Charitable giving</span><span class="amt">' + money(s.charity) + '</span></div>' +
+      '<div class="row"><span class="lbl">Optional and occasional</span><span class="amt">' + money(s.optional) + '</span></div>' +
+      '<div class="row"><span class="lbl">Goal contributions</span><span class="amt">' + money(s.goals) + '</span></div>' +
+      '<div class="row"><span class="lbl">Savings buffer</span><span class="amt">' + money(s.savings) + '</span></div>' +
+      '<div class="row total"><span class="lbl">Total</span><span class="amt">' + money(s.total) + '</span></div></div></div>';
+
+    // income
+    h += '<div class="card"><h2>Income</h2><div class="sec-title first">Fixed</div>';
+    catsIn('income_fixed').forEach(function (c) {
+      h += '<div class="row"><span class="lbl">' + esc(c.label) + '</span><span class="amt">' + money(c.default_amount) + '</span></div>' +
+        (S.isAdmin ? (S.editDef === c.key ? defEditor(c) : '<div style="text-align:right"><button class="sbtn" data-act="def-edit" data-key="' + esc(c.key) + '">Set amount</button></div>') : '');
+    });
+    h += '<div class="sec-title">Other income this month</div>';
+    catsIn('income_irregular').forEach(function (c) { h += incomeRow(c, ctx, ym, write); });
+    h += '</div>';
+
+    // fixed expenses
+    h += '<div class="card"><h2>Fixed expenses</h2>';
+    catsIn('fixed').forEach(function (c) {
+      h += '<div class="row"><span class="lbl">' + esc(c.label) + '</span><span class="amt">' + money(c.default_amount) + '</span></div>' +
+        (S.isAdmin ? (S.editDef === c.key ? defEditor(c) : '<div style="text-align:right"><button class="sbtn" data-act="def-edit" data-key="' + esc(c.key) + '">Set amount</button></div>') : '');
+    });
+    h += '<div class="row"><span class="lbl">Stewardship (4% of income, rounded up to $10)</span><span class="amt">' + money(ctx.stew) + '</span></div></div>';
+
+    // drawdown sections
+    DRAWDOWN.forEach(function (sec) {
+      h += '<div class="card"><h2>' + esc(SECTION_LABEL[sec]) + '</h2>';
+      catsIn(sec).forEach(function (c) { h += ddRow(c, ctx, ym, write); });
+      h += '</div>';
+    });
+
+    // buffer
+    var buf = catByKey('buffer');
+    if (buf) {
+      h += '<div class="card"><h2>Savings buffer</h2><div class="row"><span class="lbl">Set aside each month</span><span class="amt">' + money(buf.default_amount) + '</span></div>';
+      h += S.editDef === 'buffer' ? defEditor(buf) : '<div style="text-align:right;margin-top:6px"><button class="sbtn" data-act="def-edit" data-key="buffer">Set buffer</button></div>';
+      h += '</div>';
+    }
+
+    // planned
+    h += '<div class="card"><h2>Planned expenses</h2>';
+    if (!S.planned.length) h += '<div class="note" style="margin-top:0">Nothing planned. Use the 📅 Plan button on any line to remember an upcoming expense.</div>';
+    S.planned.forEach(function (p) {
+      var c = catByKey(p.category_key);
+      h += '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(p.description) + '</span><span class="rem amber">' + money(p.amount) + '</span></div>' +
+        '<div class="dd-sub">' + esc(c ? c.label : p.category_key) + (p.planned_for ? ' · ' + shortDate(p.planned_for) : '') + '</div>' +
+        '<div class="dd-act"><button class="sbtn" data-act="plan-confirm" data-id="' + esc(p.id) + '">✓ It happened</button>' +
+        '<button class="sbtn danger" data-act="plan-remove" data-id="' + esc(p.id) + '">Remove</button></div></div>';
+    });
+    h += '</div>';
+
+    // file the month
+    h += '<div class="card"><h2>File ' + esc(ymLabel(ym)) + '</h2>';
+    if (filed) {
+      h += '<div class="note" style="margin-top:0">Filed ' + new Date(filed.closed_at).toLocaleDateString('en-US') + ' by ' + esc(who(filed.closed_by)) + '. Leftover of ' + money(filed.snapshot.remaining) + ' is in the running balance.</div>';
+    }
+    if ((!filed && write) || (filed && S.isAdmin)) {
+      if (S.confirmFile) {
+        h += '<div class="inline"><div class="q">' + (filed ? 'Re-file' : 'File') + ' ' + esc(ymLabel(ym)) + '? The totals are calculated from the entries above, and ' +
+          money(ctx.remaining) + ' goes to the running balance. ' + (S.isAdmin ? '' : 'Once filed, only an admin can change it.') + '</div>' +
+          '<div class="fr"><button class="btn ok" data-act="file-yes">Yes, file it</button><button class="btn ghost" data-act="file-no">Not yet</button></div></div>';
+      } else {
+        h += '<button class="btn" data-act="file-ask" style="width:100%;margin-top:8px">' + (filed ? 'Re-file this month' : 'File this month') + '</button>';
+      }
+    } else if (!filed) {
+      h += '<div class="note" style="margin-top:0">This month can only be filed by an administrator.</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function goalTotals() {
+    var m = {}; S.goalTx.forEach(function (t) { m[t.goal_id] = r2((m[t.goal_id] || 0) + Number(t.amount)); }); return m;
+  }
+  function renderGoals() {
+    var h = '', totals = goalTotals(), ym = thisYm(), write = canWrite(ym);
+    h += '<div class="card"><h2>Large goals</h2><div class="note" style="margin-top:0">Money you set aside here comes out of this month\'s budget and counts as spending in the month you add it.</div></div>';
+    if (!S.goals.length) h += '<div class="card"><div class="note" style="margin-top:0">No goals yet.</div></div>';
+    S.goals.forEach(function (g) {
+      var got = totals[g.id] || 0, pct = Math.min(100, Math.round(got / Number(g.target) * 100));
+      h += '<div class="card"><div class="dd-top"><span class="lbl"><b>' + esc(g.name) + '</b></span><span class="rem">' + money(got) + ' of ' + money(g.target) + '</span></div>' +
+        '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="dd-sub">' + pct + '%' + (g.deadline ? ' · by ' + esc(g.deadline) : '') + '</div>';
+      if (write) {
+        h += '<div class="dd-ctl"><input class="inp" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Add to goal $" data-goal-amt="' + esc(g.id) + '">' +
+          '<button class="btn" data-act="goal-add" data-id="' + esc(g.id) + '">+ Add</button></div>';
+      }
+      if (S.isAdmin) {
+        if (S.editGoal === g.id) {
+          h += '<div class="inline"><div class="q">New target for ' + esc(g.name) + '</div><div class="fr"><input class="inp" id="goal-target" type="number" inputmode="decimal" step="1" value="' + esc(Number(g.target)) + '"></div>' +
+            '<div class="fr"><button class="btn" data-act="goal-target-save" data-id="' + esc(g.id) + '">Save</button><button class="btn ghost" data-act="goal-edit-cancel">Cancel</button></div></div>';
+        } else if (S.archiveGoal === g.id) {
+          h += '<div class="inline"><div class="q">Archive ' + esc(g.name) + '? Money already set aside stays on the record.</div>' +
+            '<div class="fr"><button class="btn danger" data-act="goal-archive-yes" data-id="' + esc(g.id) + '">Archive</button><button class="btn ghost" data-act="goal-archive-no">Cancel</button></div></div>';
+        } else {
+          h += '<div class="dd-act"><button class="sbtn" data-act="goal-edit" data-id="' + esc(g.id) + '">Edit target</button>' +
+            '<button class="sbtn danger" data-act="goal-archive" data-id="' + esc(g.id) + '">Archive</button></div>';
+        }
+      }
+      h += '</div>';
+    });
+
+    // new goal
+    h += '<div class="card"><h2>New goal</h2>';
+    if (S.goalForm) {
+      h += '<div class="fr" style="display:flex;gap:8px;margin-bottom:8px"><input class="inp" id="ng-name" placeholder="Goal name" maxlength="60"></div>' +
+        '<div style="display:flex;gap:8px;margin-bottom:8px"><input class="inp" id="ng-target" type="number" inputmode="decimal" step="1" placeholder="Target $">' +
+        '<input class="inp" id="ng-date" type="date"></div>' +
+        '<div style="display:flex;gap:8px"><button class="btn" data-act="goal-create">Create</button><button class="btn ghost" data-act="goal-form-cancel">Cancel</button></div>';
+    } else {
+      h += '<button class="btn" data-act="goal-form-open" style="width:100%">+ New goal</button>';
+    }
+    h += '</div>';
+
+    // trip fund
+    var cap = Number(S.settings.trip_cap) || 0, tripSpent = 0;
+    S.tripTx.forEach(function (t) { if (!t.voided_at) tripSpent += Number(t.amount); });
+    tripSpent = r2(tripSpent);
+    var tp = cap ? Math.min(100, Math.round(tripSpent / cap * 100)) : 0;
+    h += '<div class="card"><h2>Trip fund (' + new Date().getFullYear() + ')</h2>' +
+      '<div class="note" style="margin-top:0">Paid from the trust separately, outside the monthly budget. The yearly cap is set by the administrators.</div>' +
+      '<div class="dd-top" style="margin-top:10px"><span class="lbl">Spent</span><span class="rem">' + money(tripSpent) + ' of ' + money(cap) + '</span></div>' +
+      '<div class="bar' + (tripSpent > cap ? ' over' : '') + '"><i style="width:' + tp + '%"></i></div>';
+    if (write) {
+      if (S.tripForm) {
+        h += '<div class="inline"><div class="fr"><input class="inp" id="trip-amt" type="number" inputmode="decimal" step="0.01" placeholder="Amount $"></div>' +
+          '<div class="fr"><input class="inp" id="trip-note" placeholder="What was it for?" maxlength="80"></div>' +
+          '<div class="fr"><button class="btn" data-act="trip-save">Add</button><button class="btn ghost" data-act="trip-cancel">Cancel</button></div></div>';
+      } else {
+        h += '<div class="dd-act"><button class="sbtn" data-act="trip-open">+ Add trip expense</button></div>';
+      }
+    }
+    h += '<div class="dd-act"><button class="sbtn" data-act="toggle-log" data-key="__trip">' + (S.open.__trip ? 'Hide' : 'Entries') + ' (' + S.tripTx.length + ')</button></div>';
+    if (S.open.__trip) h += entryLog(S.tripTx);
+    h += '</div>';
+    return h;
+  }
+
+  function renderMonths() {
+    var keys = Object.keys(S.closes).sort().reverse(), h = '';
+    h += '<div class="card"><h2>Filed months</h2><div class="note" style="margin-top:0">Every month that has been filed, with the figures the database calculated when it was filed.</div></div>';
+    if (!keys.length) h += '<div class="card"><div class="note" style="margin-top:0">No months have been filed yet.</div></div>';
+    keys.forEach(function (k) {
+      var c = S.closes[k], s = c.snapshot;
+      h += '<div class="card"><div class="dd-top"><span class="lbl"><b>' + esc(s.label || k) + '</b></span><span class="rem ' + (Number(s.remaining) < 0 ? 'neg' : 'pos') + '">' + money(s.remaining) + '</span></div>' +
+        '<div class="dd-sub">Filed ' + new Date(c.closed_at).toLocaleDateString('en-US') + ' by ' + esc(who(c.closed_by)) + '</div>' +
+        '<div style="margin-top:8px">' +
+        '<div class="row"><span class="lbl">Income</span><span class="amt">' + money(s.income) + '</span></div>' +
+        '<div class="row"><span class="lbl">Fixed and stewardship</span><span class="amt">' + money(s.fixed) + '</span></div>' +
+        '<div class="row"><span class="lbl">Variable</span><span class="amt">' + money(s.variable) + '</span></div>' +
+        '<div class="row"><span class="lbl">Giving</span><span class="amt">' + money(s.charity) + '</span></div>' +
+        '<div class="row"><span class="lbl">Optional</span><span class="amt">' + money(s.optional) + '</span></div>' +
+        '<div class="row"><span class="lbl">Goals</span><span class="amt">' + money(s.goals) + '</span></div>' +
+        '<div class="row"><span class="lbl">Savings buffer</span><span class="amt">' + money(s.savings) + '</span></div>' +
+        '<div class="row total"><span class="lbl">Total</span><span class="amt">' + money(s.total) + '</span></div></div>' +
+        (c.memo ? '<div class="note">' + esc(c.memo) + '</div>' : '') + '</div>';
+    });
+    return h;
+  }
+
+  // ---------- stage 3: recovery plan, activity, requests, admin ----------
+  function when(ts) {
+    return new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  function catLabel(k) { var c = catByKey(k); return c ? c.label : (k || ''); }
+  function goalName(id) { for (var i = 0; i < S.goals.length; i++) if (S.goals[i].id === id) return S.goals[i].name; return 'a goal'; }
+
+  function recoveryCard() {
+    if (S.balance >= 0) return '';
+    var keys = Object.keys(S.closes).sort().reverse().slice(0, 3);
+    var h = '<div class="card"><h2>Recovery plan</h2><div class="note" style="margin-top:0">The running balance is ' + money(-S.balance) + ' below zero.</div>';
+    if (!keys.length) {
+      h += '<div class="note">File a month and this will show how long it could take to get back to zero.</div>';
+    } else {
+      var sum = 0; keys.forEach(function (k) { sum += Number(S.closes[k].snapshot.remaining); });
+      var avg = r2(sum / keys.length);
+      if (avg > 0) {
+        var mo = Math.ceil(-S.balance / avg);
+        h += '<div class="note">Over the last ' + keys.length + ' filed month' + (keys.length > 1 ? 's' : '') + ' the leftover averaged ' + money(avg) +
+          ' a month. At that pace the balance returns to zero in about ' + mo + ' month' + (mo === 1 ? '' : 's') + '.</div>';
+      } else {
+        h += '<div class="note">Recent months have not left a surplus, so the balance would not recover at the current pace. Trimming optional lines or adding income would change that.</div>';
+      }
+    }
+    return h + '<div class="note">This is a projection to plan with, not a judgment.</div></div>';
+  }
+
+  function describeEvent(a) {
+    var n = a.new_row || {}, o = a.old_row || {}, name = who(a.actor), t = a.table_name, op = a.action;
+    var snapLabel = ((n.snapshot || o.snapshot || {}).label) || a.row_ref || '';
+    if (t === 'transactions') {
+      if (op === 'INSERT') {
+        if (n.kind === 'expense') return name + ' spent ' + money(n.amount) + ' on ' + catLabel(n.category_key) + ' (' + shortDate(n.occurred_on) + ')';
+        if (n.kind === 'income') return name + ' logged ' + money(n.amount) + ' of income: ' + catLabel(n.category_key);
+        if (n.kind === 'goal') return name + ' set aside ' + money(n.amount) + ' for ' + goalName(n.goal_id);
+        if (n.kind === 'trip') return name + ' added a ' + money(n.amount) + ' trip expense' + (n.note ? ': ' + n.note : '');
+        if (n.kind === 'adjustment') return name + ' made a balance adjustment of ' + money(n.amount) + (n.note ? ': ' + n.note : '');
+      }
+      if (op === 'UPDATE' && n.voided_at && !o.voided_at) {
+        return name + ' undid a ' + money(n.amount) + ' ' + (n.kind === 'expense' ? 'expense' : n.kind) + (n.void_reason ? ' (' + n.void_reason + ')' : '');
+      }
+    }
+    if (t === 'categories') {
+      if (op === 'UPDATE') {
+        if (Number(o.default_amount) !== Number(n.default_amount)) return name + ' changed ' + (n.label || n.key) + ' from ' + money(o.default_amount) + ' to ' + money(n.default_amount);
+        return name + ' edited ' + (n.label || n.key);
+      }
+      return name + ' ' + (op === 'INSERT' ? 'added' : 'removed') + ' the budget line ' + ((op === 'INSERT' ? n : o).label || '');
+    }
+    if (t === 'goals') {
+      if (op === 'INSERT') return name + ' created the goal "' + n.name + '" (' + money(n.target) + ')';
+      if (op === 'UPDATE' && n.archived_at && !o.archived_at) return name + ' archived the goal "' + n.name + '"';
+      if (op === 'UPDATE' && Number(o.target) !== Number(n.target)) return name + ' changed the target of "' + n.name + '" from ' + money(o.target) + ' to ' + money(n.target);
+    }
+    if (t === 'planned_expenses') {
+      if (op === 'INSERT') return name + ' planned ' + money(n.amount) + ' for ' + catLabel(n.category_key) + ': ' + n.description;
+      if (op === 'UPDATE' && n.status !== o.status) return name + ' ' + (n.status === 'confirmed' ? 'confirmed' : 'removed') + ' a planned expense: ' + n.description;
+    }
+    if (t === 'month_closes') {
+      if (op === 'INSERT') return name + ' filed ' + snapLabel;
+      if (op === 'UPDATE') return name + ' re-filed ' + snapLabel;
+      if (op === 'DELETE') return name + ' reopened ' + snapLabel;
+    }
+    if (t === 'settings') {
+      var nm = (n.key || o.key) === 'trip_cap' ? 'the yearly trip cap' : (n.key || o.key);
+      if (op === 'UPDATE') return name + ' changed ' + nm + ' from ' + money(o.value) + ' to ' + money(n.value);
+      return name + ' set ' + nm;
+    }
+    if (t === 'household_members') return name + ' changed household access';
+    if (t === 'approval_requests') {
+      if (op === 'INSERT') return name + ' sent a request: ' + n.summary;
+      if (op === 'UPDATE' && n.status !== o.status) return name + ' ' + (n.status === 'approved' ? 'approved' : 'declined') + ' a request: ' + n.summary;
+    }
+    return name + ' changed ' + t;
+  }
+
+  function renderActivity() {
+    var h = '<div class="card"><h2>Activity</h2><div class="note" style="margin-top:0">Every change to the budget, who made it and when. Nobody can edit or remove this record.</div></div><div class="card">';
+    var list = S.audit.slice(0, S.auditN);
+    if (!list.length) h += '<div class="note" style="margin-top:0">Nothing yet.</div>';
+    list.forEach(function (a) {
+      h += '<div class="row"><span class="lbl">' + esc(describeEvent(a)) + '<small style="display:block;color:var(--muted);font-size:11px;">' + esc(when(a.at)) + '</small></span></div>';
+    });
+    if (S.audit.length > S.auditN) h += '<button class="btn ghost" data-act="audit-more" style="width:100%;margin-top:10px">Show more</button>';
+    return h + '</div>';
+  }
+
+  function chipFor(st) {
+    return '<span class="chip ' + (st === 'approved' ? 'filed' : (st === 'rejected' ? 'no' : 'open')) + '">' +
+      (st === 'approved' ? 'Approved' : (st === 'rejected' ? 'Declined' : 'Waiting')) + '</span>';
+  }
+
+  function renderRequests() {
+    var t = S.reqType, h = '';
+    h += '<div class="card"><h2>Ask the administrators</h2><div class="note" style="margin-top:0">For anything beyond your day-to-day entries: changing a fixed amount, the yearly trip cap, or something else. An administrator will review it and answer here.</div>' +
+      '<select class="inp" data-sel="reqtype" style="margin-top:10px">' +
+      '<option value="set_default"' + (t === 'set_default' ? ' selected' : '') + '>Change a budget amount</option>' +
+      '<option value="trip_cap"' + (t === 'trip_cap' ? ' selected' : '') + '>Change the yearly trip cap</option>' +
+      '<option value="other"' + (t === 'other' ? ' selected' : '') + '>Something else</option></select>';
+    if (t === 'set_default') {
+      h += '<select class="inp" id="req-cat" style="margin-top:8px">';
+      S.cats.forEach(function (c) { h += '<option value="' + esc(c.key) + '">' + esc(c.label) + ' (now ' + money(c.default_amount) + ')</option>'; });
+      h += '</select><input class="inp" id="req-amt" type="number" inputmode="decimal" step="1" min="0" placeholder="New monthly amount $" style="margin-top:8px">';
+    }
+    if (t === 'trip_cap') h += '<input class="inp" id="req-amt" type="number" inputmode="decimal" step="1" min="0" placeholder="New yearly cap $" style="margin-top:8px">';
+    h += '<textarea class="inp" id="req-why" rows="3" maxlength="300" placeholder="' + (t === 'other' ? 'What would you like?' : 'Why? (a short note helps)') + '" style="margin-top:8px;resize:vertical"></textarea>' +
+      '<button class="btn" data-act="req-send" style="width:100%;margin-top:10px">Send request</button></div>';
+
+    var mine = S.reqs.filter(function (r) { return r.requested_by === S.user.id; });
+    h += '<div class="card"><h2>Your requests</h2>';
+    if (!mine.length) h += '<div class="note" style="margin-top:0">No requests yet.</div>';
+    mine.forEach(function (r) {
+      h += '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(r.summary) + '</span>' + chipFor(r.status) + '</div>' +
+        '<div class="dd-sub">Sent ' + esc(when(r.created_at)) + (r.decided_at ? ' · decided ' + esc(when(r.decided_at)) + ' by ' + esc(who(r.decided_by)) : '') + '</div></div>';
+    });
+    return h + '</div>';
+  }
+
+  function renderAdmin() {
+    var h = '', pend = S.reqs.filter(function (r) { return r.status === 'pending'; });
+    h += '<div class="card"><h2>Requests waiting (' + pend.length + ')</h2>';
+    if (!pend.length) h += '<div class="note" style="margin-top:0">Nothing waiting.</div>';
+    pend.forEach(function (r) {
+      h += '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(r.summary) + '</span></div><div class="dd-sub">' + esc(who(r.requested_by)) + ' · ' + esc(when(r.created_at)) + '</div>';
+      if (S.apprId === r.id) {
+        var ap = S.apprAct === 'approve';
+        var ty = (r.action || {}).type, manual = ty === 'reset_category' || ty === 'set_rollover' || ty === 'other';
+        h += '<div class="inline"><div class="q">' + (ap ? (manual ? 'Mark this as handled? This does not change any numbers by itself, so make the change from the matching admin tool first.' : 'Approve and apply this change?') : 'Decline this request?') + '</div><div class="fr"><button class="btn ' + (ap ? 'ok' : 'danger') + '" data-act="appr-yes" data-id="' + esc(r.id) + '">Yes</button><button class="btn ghost" data-act="appr-no">Cancel</button></div></div>';
+      } else {
+        h += '<div class="dd-act"><button class="sbtn" data-act="appr-ask" data-id="' + esc(r.id) + '" data-key="approve">Approve</button><button class="sbtn danger" data-act="appr-ask" data-id="' + esc(r.id) + '" data-key="reject">Decline</button></div>';
+      }
+      h += '</div>';
+    });
+    var done = S.reqs.filter(function (r) { return r.status !== 'pending'; }).slice(0, 5);
+    if (done.length) {
+      h += '<div class="sec-title">Recently decided</div>';
+      done.forEach(function (r) { h += '<div class="row"><span class="lbl">' + esc(r.summary) + '</span>' + chipFor(r.status) + '</div>'; });
+    }
+    h += '</div>';
+
+    h += importCard();
+
+    // balance adjustment
+    h += '<div class="card"><h2>Balance adjustment</h2><div class="note" style="margin-top:0">Adds a permanent line to the running balance. Use a negative number to subtract. A note is required, and it appears in the activity log.</div>';
+    if (S.adjDraft) {
+      h += '<div class="inline"><div class="q">Add an adjustment of <b>' + money(S.adjDraft.amount) + '</b> to the running balance?<br>' + esc(S.adjDraft.note) + '</div><div class="fr"><button class="btn ok" data-act="adj-yes">Confirm</button><button class="btn ghost" data-act="adj-no">Cancel</button></div></div>';
+    } else {
+      h += '<input class="inp" id="adj-amt" type="number" inputmode="decimal" step="0.01" placeholder="Amount $ (negative to subtract)" style="margin-top:10px">' +
+        '<input class="inp" id="adj-note" placeholder="Note (required)" maxlength="120" style="margin-top:8px">' +
+        '<button class="btn" data-act="adj-ask" style="width:100%;margin-top:10px">Review adjustment</button>';
+    }
+    h += '<div class="sec-title">Adjustments on record</div>' + entryLog(S.adjs) + '</div>';
+
+    // reopen a filed month
+    var keys = Object.keys(S.closes).sort().reverse();
+    h += '<div class="card"><h2>Filed months</h2><div class="note" style="margin-top:0">Reopening a filed month lets entries be added and changed again, and removes its leftover from the running balance until it is filed again. The reopening is recorded in the activity log.</div>';
+    if (!keys.length) h += '<div class="note">None filed yet.</div>';
+    keys.forEach(function (k) {
+      var c = S.closes[k];
+      h += '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(c.snapshot.label || k) + '</span><span class="rem ' + (Number(c.snapshot.remaining) < 0 ? 'neg' : 'pos') + '">' + money(c.snapshot.remaining) + '</span></div>';
+      if (S.reopenMs === k) {
+        h += '<div class="inline"><div class="q">Reopen ' + esc(c.snapshot.label || k) + '?</div><div class="fr"><button class="btn danger" data-act="reopen-yes" data-key="' + esc(k) + '">Reopen it</button><button class="btn ghost" data-act="reopen-no">Cancel</button></div></div>';
+      } else {
+        h += '<div class="dd-act"><button class="sbtn" data-act="reopen-ask" data-key="' + esc(k) + '">Reopen</button></div>';
+      }
+      h += '</div>';
+    });
+    h += '</div>';
+
+    // trip cap
+    h += '<div class="card"><h2>Yearly trip cap</h2><div class="note" style="margin-top:0">Only administrators can change this. Your mother can ask for a change from her Requests tab.</div>' +
+      '<div class="dd-ctl"><input class="inp" id="cap-amt" type="number" inputmode="decimal" step="1" min="0" value="' + esc(Number(S.settings.trip_cap) || 0) + '"><button class="btn" data-act="cap-save">Save</button></div></div>';
+
+    // access
+    h += '<div class="card"><h2>Who has access</h2>';
+    Object.keys(S.members).forEach(function (uid) { h += '<div class="row"><span class="lbl">' + esc(S.members[uid]) + '</span><span class="amt">' + (uid === S.user.id ? 'You' : '') + '</span></div>'; });
+    h += '<div class="note">Roles are set in the database. Administrators can read the assistant chat history; members cannot read each other\'s.</div></div>';
+    return h;
+  }
+
+  function render() {
+    var m = S.member;
+    $('app-household').textContent = (m.households && m.households.name) || 'Budget Tracker';
+    $('app-who').textContent = 'Signed in as ' + m.display_name;
+    var badge = $('app-role');
+    badge.textContent = S.isAdmin ? 'Admin' : 'Member';
+    badge.className = 'badge' + (S.isAdmin ? '' : ' member');
+    Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-tab') === S.tab);
+    });
+    var pc = S.reqs.filter(function (r) { return r.status === 'pending'; }).length;
+    document.querySelector('.tab-btn[data-tab="admin"]').textContent =
+      S.isAdmin ? 'Admin' + (pc ? ' (' + pc + ')' : '') : 'Requests';
+    var y = window.scrollY;
+    var views = { goals: renderGoals, months: renderMonths, activity: renderActivity, admin: (S.isAdmin ? renderAdmin : renderRequests), budget: renderBudget };
+    $('app-body').innerHTML = (views[S.tab] || renderBudget)();
+    window.scrollTo(0, y);
+    show('v-app');
+  }
+
+  // ---------- actions ----------
+  function resetForms() {
+    S.draft = null; S.planForm = null; S.editDef = null; S.voidId = null; S.confirmFile = false;
+    S.goalForm = false; S.editGoal = null; S.archiveGoal = null; S.tripForm = null;
+    S.apprId = null; S.apprAct = null; S.adjDraft = null; S.reopenMs = null;
+  }
+  function run(fn, okMsg) {
+    if (S.busy) return;
+    S.busy = true; clearErr();
+    Promise.resolve().then(fn).then(function () {
+      S.busy = false; if (okMsg) toast(okMsg);
+    }).catch(function (e) {
+      S.busy = false; showErr('app-err', friendly(e)); window.scrollTo(0, 0);
+    });
+  }
+  function val(id) { var e = $(id); return e ? e.value : ''; }
+  function insertTx(row) {
+    row.household_id = S.hid;
+    return sb.from('transactions').insert(row).then(function (r) { if (r.error) throw r.error; });
+  }
+  function needRow(r, msg) { if (r.error) throw r.error; if (!r.data || !r.data.length) throw new Error(msg); }
+
+  function onClick(ev) {
+    var el = ev.target.closest('[data-act]');
+    if (!el) return;
+    var act = el.getAttribute('data-act'), key = el.getAttribute('data-key'), id = el.getAttribute('data-id');
+    if (act.indexOf('imp-') === 0) { impAct(act, el); return; }
+
+    switch (act) {
+      case 'month-prev': resetForms(); S.ym = shiftYm(S.ym, -1); render(); return;
+      case 'month-next': if (S.ym < thisYm()) { resetForms(); S.ym = shiftYm(S.ym, 1); render(); } return;
+      case 'toggle-log': S.open[key] = !S.open[key]; render(); return;
+
+      case 'draft-start': {
+        var inp = document.querySelector('[data-amt="' + (window.CSS && CSS.escape ? CSS.escape(key) : key) + '"]');
+        var amt = parseAmount(inp ? inp.value : '');
+        if (!amt) { showErr('app-err', 'Enter an amount greater than zero.'); window.scrollTo(0, 0); return; }
+        clearErr(); resetForms(); S.draft = { key: key, amount: amt }; render(); return;
+      }
+      case 'draft-no': S.draft = null; render(); return;
+      case 'draft-yes': {
+        var d = S.draft, c = catByKey(d.key), kind = c.section === 'income_irregular' ? 'income' : 'expense';
+        var date = val('draft-date'), note = val('draft-note').trim() || null;
+        if (!date || date.slice(0, 7) !== S.ym) { showErr('app-err', 'Pick a date inside ' + ymLabel(S.ym) + '.'); return; }
+        run(function () {
+          return insertTx({ kind: kind, category_key: d.key, amount: d.amount, occurred_on: date, note: note })
+            .then(function () { S.draft = null; return refresh(); });
+        }, 'Added');
+        return;
+      }
+
+      case 'void-ask': S.voidId = id; render(); return;
+      case 'void-no': S.voidId = null; render(); return;
+      case 'void-yes': {
+        var reason = val('void-reason').trim() || null;
+        run(function () {
+          return sb.rpc('void_entry', { p_id: id, p_reason: reason }).then(function (r) { if (r.error) throw r.error; })
+            .then(function () { S.voidId = null; return refresh(); });
+        }, 'Entry undone');
+        return;
+      }
+
+      case 'def-edit': resetForms(); S.editDef = key; render(); return;
+      case 'def-cancel': S.editDef = null; render(); return;
+      case 'def-save': {
+        var n = parseFloat(val('def-amt'));
+        if (!isFinite(n) || n < 0) { showErr('app-err', 'Enter a number, zero or more.'); return; }
+        var cat = catByKey(key);
+        if (cat.section === 'buffer' && n < 100) { showErr('app-err', 'The savings buffer cannot be set below $100.'); return; }
+        run(function () {
+          return sb.from('categories').update({ default_amount: r2(n) }).eq('household_id', S.hid).eq('key', key).select()
+            .then(function (r) { needRow(r, 'That change was not allowed.'); })
+            .then(function () { S.editDef = null; return refresh(); });
+        }, 'Budget updated');
+        return;
+      }
+
+      case 'plan-open': resetForms(); S.planForm = { key: key }; render(); return;
+      case 'plan-cancel': S.planForm = null; render(); return;
+      case 'plan-save': {
+        var desc = val('plan-desc').trim(), pa = parseAmount(val('plan-amt')), pd = val('plan-date') || null;
+        if (!desc || !pa) { showErr('app-err', 'Add a short description and an amount.'); return; }
+        var pk = S.planForm.key;
+        run(function () {
+          return sb.from('planned_expenses').insert({ household_id: S.hid, category_key: pk, description: desc, amount: pa, planned_for: pd })
+            .then(function (r) { if (r.error) throw r.error; })
+            .then(function () { S.planForm = null; return refresh(); });
+        }, 'Plan saved');
+        return;
+      }
+      case 'plan-confirm': {
+        var p = S.planned.filter(function (x) { return x.id === id; })[0];
+        if (!p) return;
+        run(function () {
+          var today = ymd(new Date());
+          return insertTx({ kind: 'expense', category_key: p.category_key, amount: Number(p.amount), occurred_on: today, note: p.description })
+            .then(function () { return sb.from('planned_expenses').update({ status: 'confirmed' }).eq('id', id).select(); })
+            .then(function (r) { needRow(r, 'Could not update the plan.'); })
+            .then(refresh);
+        }, 'Added to your spending');
+        return;
+      }
+      case 'plan-remove':
+        run(function () {
+          return sb.from('planned_expenses').update({ status: 'removed' }).eq('id', id).select()
+            .then(function (r) { needRow(r, 'Could not remove the plan.'); }).then(refresh);
+        }, 'Plan removed');
+        return;
+
+      case 'file-ask': S.confirmFile = true; render(); return;
+      case 'file-no': S.confirmFile = false; render(); return;
+      case 'file-yes':
+        run(function () {
+          return sb.rpc('close_month', { p_household: S.hid, p_month: S.ym + '-01' }).then(function (r) { if (r.error) throw r.error; })
+            .then(function () { S.confirmFile = false; return refresh(); });
+        }, 'Month filed');
+        return;
+
+      case 'goal-form-open': resetForms(); S.goalForm = true; render(); return;
+      case 'goal-form-cancel': S.goalForm = false; render(); return;
+      case 'goal-create': {
+        var gn = val('ng-name').trim(), gt = parseAmount(val('ng-target')), gd = val('ng-date') || null;
+        if (!gn || !gt) { showErr('app-err', 'Give the goal a name and a target amount.'); return; }
+        run(function () {
+          return sb.from('goals').insert({ household_id: S.hid, name: gn, target: gt, deadline: gd })
+            .then(function (r) { if (r.error) throw r.error; })
+            .then(function () { S.goalForm = false; return refresh(); });
+        }, 'Goal created');
+        return;
+      }
+      case 'goal-add': {
+        var gi = document.querySelector('[data-goal-amt="' + id + '"]');
+        var ga = parseAmount(gi ? gi.value : '');
+        if (!ga) { showErr('app-err', 'Enter an amount greater than zero.'); return; }
+        run(function () {
+          return insertTx({ kind: 'goal', goal_id: id, amount: ga, occurred_on: defaultDateFor(thisYm()) }).then(refresh);
+        }, 'Added to goal');
+        return;
+      }
+      case 'goal-edit': resetForms(); S.editGoal = id; render(); return;
+      case 'goal-edit-cancel': S.editGoal = null; render(); return;
+      case 'goal-target-save': {
+        var tg = parseAmount(val('goal-target'));
+        if (!tg) { showErr('app-err', 'Enter a target greater than zero.'); return; }
+        run(function () {
+          return sb.from('goals').update({ target: tg }).eq('id', id).select()
+            .then(function (r) { needRow(r, 'That change was not allowed.'); })
+            .then(function () { S.editGoal = null; return refresh(); });
+        }, 'Target updated');
+        return;
+      }
+      case 'goal-archive': resetForms(); S.archiveGoal = id; render(); return;
+      case 'goal-archive-no': S.archiveGoal = null; render(); return;
+      case 'goal-archive-yes':
+        run(function () {
+          return sb.from('goals').update({ archived_at: new Date().toISOString() }).eq('id', id).select()
+            .then(function (r) { needRow(r, 'That change was not allowed.'); })
+            .then(function () { S.archiveGoal = null; return refresh(); });
+        }, 'Goal archived');
+        return;
+
+      case 'chat-open': openChat(); return;
+      case 'chat-close': closeChat(); return;
+      case 'chat-new':
+        try { localStorage.setItem(chatSinceKey(), new Date().toISOString()); } catch (e) { /* ignore */ }
+        $('chat-msgs').innerHTML = ''; $('chat-quick').classList.remove('hidden'); return;
+      case 'chat-send': { var ci = $('chat-input'), ctext = ci.value; ci.value = ''; sendChat(ctext); return; }
+      case 'chat-quick': sendChat(QUICK[Number(key)]); return;
+      case 'tip-more': if (S.tip) openChat('Can you tell me more about this: ' + S.tip.text); return;
+      case 'scan-open': openScan(); return;
+      case 'scan-close': closeScan(); return;
+      case 'scan-mode': if (S.scan) { S.scan.mode = key; S.scan.result = null; S.scan.preview = null; S.scan.err = null; renderScan(); } return;
+      case 'scan-apply': applyScan(); return;
+
+      case 'audit-more': S.auditN += 50; render(); return;
+
+      case 'req-send': {
+        var rt = S.reqType, why = val('req-why').trim(), ramt = null, summary, action;
+        if (rt !== 'other') {
+          ramt = parseFloat(val('req-amt'));
+          if (!isFinite(ramt) || ramt < 0) { showErr('app-err', 'Enter the new amount (zero or more).'); window.scrollTo(0, 0); return; }
+          ramt = r2(ramt);
+        }
+        if (rt === 'set_default') {
+          var rk = val('req-cat'), rc = catByKey(rk);
+          summary = 'Change ' + rc.label + ' from ' + money(rc.default_amount) + ' to ' + money(ramt) + (why ? ': ' + why : '');
+          action = { type: 'set_default', key: rk, label: rc.label, from: Number(rc.default_amount), to: ramt, why: why };
+        } else if (rt === 'trip_cap') {
+          summary = 'Change the yearly trip cap from ' + money(S.settings.trip_cap) + ' to ' + money(ramt) + (why ? ': ' + why : '');
+          action = { type: 'trip_cap', from: Number(S.settings.trip_cap) || 0, to: ramt, why: why };
+        } else {
+          if (!why) { showErr('app-err', 'Tell us what you would like.'); window.scrollTo(0, 0); return; }
+          summary = why; action = { type: 'other', text: why };
+        }
+        run(function () {
+          return sb.from('approval_requests').insert({ household_id: S.hid, summary: summary, action: action })
+            .then(function (r) { if (r.error) throw r.error; }).then(refresh);
+        }, 'Request sent');
+        return;
+      }
+      case 'appr-ask': S.apprId = id; S.apprAct = key; render(); return;
+      case 'appr-no': S.apprId = null; S.apprAct = null; render(); return;
+      case 'appr-yes': {
+        var rq = S.reqs.filter(function (x) { return x.id === id; })[0]; if (!rq) return;
+        var approve = S.apprAct === 'approve', ac = rq.action || {};
+        run(function () {
+          var p = Promise.resolve();
+          if (approve && ac.type === 'set_default') {
+            p = sb.from('categories').update({ default_amount: Number(ac.to) }).eq('household_id', S.hid).eq('key', ac.key).select()
+              .then(function (r) { needRow(r, 'Could not apply that change.'); });
+          } else if (approve && ac.type === 'set_fixed') {
+            p = sb.from('categories').update({ default_amount: Number(ac.to) }).eq('household_id', S.hid).eq('key', ac.key).select()
+              .then(function (r) { needRow(r, 'Could not apply that change.'); });
+          } else if (approve && ac.type === 'trip_cap') {
+            p = sb.from('settings').update({ value: Number(ac.to) }).eq('household_id', S.hid).eq('key', 'trip_cap').select()
+              .then(function (r) { needRow(r, 'Could not apply that change.'); });
+          }
+          return p.then(function () {
+            return sb.from('approval_requests').update({ status: approve ? 'approved' : 'rejected', decided_by: S.user.id, decided_at: new Date().toISOString() }).eq('id', id).select();
+          }).then(function (r) { needRow(r, 'Could not record the decision.'); })
+            .then(function () { S.apprId = null; S.apprAct = null; return refresh(); });
+        }, approve ? 'Approved' : 'Declined');
+        return;
+      }
+
+      case 'adj-ask': {
+        var av = parseFloat(val('adj-amt')), an = val('adj-note').trim();
+        if (!isFinite(av) || av === 0 || Math.abs(av) > 10000000) { showErr('app-err', 'Enter a non-zero amount.'); return; }
+        if (!an) { showErr('app-err', 'A note is required so the record explains the adjustment.'); return; }
+        clearErr(); S.adjDraft = { amount: r2(av), note: an }; render(); return;
+      }
+      case 'adj-no': S.adjDraft = null; render(); return;
+      case 'adj-yes': {
+        var ad = S.adjDraft;
+        run(function () {
+          return insertTx({ kind: 'adjustment', amount: ad.amount, occurred_on: ymd(new Date()), note: ad.note })
+            .then(function () { S.adjDraft = null; return refresh(); });
+        }, 'Adjustment added');
+        return;
+      }
+
+      case 'reopen-ask': S.reopenMs = key; render(); return;
+      case 'reopen-no': S.reopenMs = null; render(); return;
+      case 'reopen-yes':
+        run(function () {
+          return sb.from('month_closes').delete().eq('household_id', S.hid).eq('month_start', key).select()
+            .then(function (r) { needRow(r, 'Could not reopen that month.'); })
+            .then(function () { S.reopenMs = null; return refresh(); });
+        }, 'Month reopened');
+        return;
+
+      case 'cap-save': {
+        var cv = parseFloat(val('cap-amt'));
+        if (!isFinite(cv) || cv < 0) { showErr('app-err', 'Enter the cap as a number, zero or more.'); return; }
+        run(function () {
+          return sb.from('settings').update({ value: r2(cv) }).eq('household_id', S.hid).eq('key', 'trip_cap').select()
+            .then(function (r) { needRow(r, 'That change was not allowed.'); }).then(refresh);
+        }, 'Trip cap updated');
+        return;
+      }
+
+      case 'trip-open': resetForms(); S.tripForm = true; render(); return;
+      case 'trip-cancel': S.tripForm = null; render(); return;
+      case 'trip-save': {
+        var ta = parseAmount(val('trip-amt')), tn = val('trip-note').trim() || null;
+        if (!ta) { showErr('app-err', 'Enter an amount greater than zero.'); return; }
+        run(function () {
+          return insertTx({ kind: 'trip', amount: ta, occurred_on: ymd(new Date()), note: tn })
+            .then(function () { S.tripForm = null; return refresh(); });
+        }, 'Trip expense added');
+        return;
+      }
+    }
+  }
+
+  // ---------- stage 5: import from the old app (admin only, one time) ----------
+  var MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  function jparse(s) { try { return JSON.parse(s); } catch (e) { return null; } }
+  function numOf(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
+  function parseLabel(label) {
+    var m = /^\s*([A-Za-z]+)\s+(\d{4})\s*$/.exec(String(label || ''));
+    if (!m) return null;
+    var i = MONTH_NAMES.indexOf(m[1].toLowerCase());
+    return i < 0 ? null : m[2] + '-' + pad(i + 1);
+  }
+  function normDeadline(v) {
+    v = String(v || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    if (/^\d{4}-\d{2}$/.test(v)) return v + '-01';
+    return '';
+  }
+  // Which month is "open" in the old app: the one after the newest month it filed (never in the future)
+  function guessOpenYm(hist) {
+    var latest = '';
+    (Array.isArray(hist) ? hist : []).forEach(function (h) { var y = parseLabel(h && h.label); if (y && y > latest) latest = y; });
+    if (!latest) return thisYm();
+    var next = shiftYm(latest, 1);
+    return next > thisYm() ? thisYm() : next;
+  }
+
+  // Turns the old app's saved data into a plan. Pure: reads nothing but its arguments and the loaded budget lines.
+  function buildPlan(raw, ym) {
+    var d = (raw && raw.data) || {};
+    var store = jparse(d.sophias_budget_v2) || {};
+    var hist = jparse(d.sophias_history_v1); if (!Array.isArray(hist)) hist = [];
+    var funds = jparse(d.sophias_funds_v1); if (!Array.isArray(funds)) funds = [];
+    var gm = jparse(d.sophias_goals_monthly_v1) || {};
+    var elog = jparse(d.sophias_entrylog_v1) || {};
+    var ilog = jparse(d.sophias_incomelog_v1) || {};
+    var trip = jparse(d.sophias_trip_v1) || {};
+    var plannedOld = jparse(d.sophias_planned_v1); if (!Array.isArray(plannedOld)) plannedOld = [];
+    var vdef = jparse(d.sophias_vardefaults_v1) || {};
+    var warn = [];
+    var plan = { ym: ym, categories: [], months: [], goals: [], entries: [], planned: [], trip: null, warn: warn,
+                 oldBalance: r2(numOf(d.sophias_rollover_v1)), alreadyFiled: 0 };
+
+    // budget lines whose amounts differ from what the new app holds
+    S.cats.forEach(function (c) {
+      var old = null;
+      if (c.section === 'income_fixed' || c.section === 'fixed') old = store[c.key];
+      else if (DRAWDOWN.indexOf(c.section) >= 0) old = vdef[c.key];
+      else if (c.section === 'buffer') old = store['s-buffer'];
+      if (old == null || old === '') return;
+      var v = parseFloat(old);
+      if (!isFinite(v) || v < 0) return;
+      if (c.section === 'buffer' && v < 100) return;
+      v = r2(v);
+      if (v !== r2(c.default_amount)) plan.categories.push({ key: c.key, label: c.label, from: r2(c.default_amount), default_amount: v });
+    });
+
+    // filed months, exactly as the old app recorded them
+    var seen = {}, latestHist = '';
+    hist.forEach(function (h) {
+      if (!h) return;
+      var my = parseLabel(h.label);
+      if (!my) { warn.push('Skipped "' + h.label + '": the month could not be read.'); return; }
+      if (seen[my]) { warn.push('Skipped a second copy of ' + ymLabel(my) + '.'); return; }
+      seen[my] = 1; if (my > latestHist) latestHist = my;
+      var parts = r2(numOf(h.fixed) + numOf(h.variable) + numOf(h.charity) + numOf(h.optional) + numOf(h.goals) + numOf(h.savings));
+      var income = r2(numOf(h.income));
+      var total = (h.total != null && isFinite(parseFloat(h.total))) ? r2(numOf(h.total)) : parts;
+      var remaining = (h.remaining != null && isFinite(parseFloat(h.remaining))) ? r2(numOf(h.remaining)) : r2(income - total);
+      var cats = {};
+      Object.keys(h.cats || {}).forEach(function (k) { var v = r2(numOf(h.cats[k])); if (v) cats[k] = v; });
+      if (S.closes[my + '-01']) { plan.alreadyFiled++; return; }
+      plan.months.push({ month: my + '-01', snapshot: {
+        label: ymLabel(my), income: income, fixed: r2(numOf(h.fixed)), variable: r2(numOf(h.variable)),
+        charity: r2(numOf(h.charity)), optional: r2(numOf(h.optional)), goals: r2(numOf(h.goals)),
+        savings: r2(numOf(h.savings)), total: total, remaining: remaining, cats: cats,
+        legacy: { goalsDetail: h.goalsDetail || null, entryLog: h.entryLog || null, incomeLog: h.incomeLog || null, memo: h.memo || null }
+      } });
+    });
+    plan.months.sort(function (a, b) { return a.month < b.month ? -1 : 1; });
+    plan.monthSum = r2(plan.months.reduce(function (a, m) { return a + m.snapshot.remaining; }, 0));
+    plan.latestHist = latestHist;
+    if (latestHist && ym <= latestHist) warn.push(ymLabel(ym) + ' is already filed in the old app. Pick the month after ' + ymLabel(latestHist) + ' unless you are sure.');
+
+    // this month's entries
+    var fb = defaultDateFor(ym), tm = Number(ym.slice(5, 7)), yy = ym.slice(0, 4);
+    function datePart(md) {
+      var m = /^(\d{1,2})\/(\d{1,2})$/.exec(String(md || ''));
+      if (m && Number(m[1]) === tm && Number(m[2]) >= 1 && Number(m[2]) <= lastDay(ym)) return { date: yy + '-' + pad(tm) + '-' + pad(Number(m[2])), exact: true };
+      return { date: fb, exact: false, orig: md };
+    }
+    S.cats.forEach(function (c) {
+      var kind = c.section === 'income_irregular' ? 'income' : (DRAWDOWN.indexOf(c.section) >= 0 ? 'expense' : null);
+      if (!kind) return;
+      var spent = kind === 'income' ? numOf(store[c.key]) : numOf(store['s-' + c.key]);
+      var lg = (kind === 'income' ? ilog : elog)[c.key]; if (!Array.isArray(lg)) lg = [];
+      var items = lg.map(function (e) { return (e && typeof e === 'object') ? { amt: numOf(e.amt), date: e.date } : { amt: numOf(e), date: null }; })
+        .filter(function (e) { return e.amt > 0; });
+      var sum = r2(items.reduce(function (a, e) { return a + e.amt; }, 0));
+      if (spent <= 0.004 && !items.length) return;
+      if (items.length && sum <= spent + 0.005) {
+        items.forEach(function (e) {
+          var dp = datePart(e.date);
+          plan.entries.push({ kind: kind, category_key: c.key, amount: r2(e.amt), occurred_on: dp.date,
+            note: 'From the old app' + (dp.exact || !e.date ? '' : ' (dated ' + dp.orig + ')'), label: c.label });
+        });
+        var rem = r2(spent - sum);
+        if (rem > 0.005) plan.entries.push({ kind: kind, category_key: c.key, amount: rem, occurred_on: fb, note: 'Earlier this month, from the old app (no dates kept)', label: c.label });
+      } else if (spent > 0.004) {
+        if (items.length) warn.push(c.label + ': the old entries add to ' + money(sum) + ' but the saved total is ' + money(spent) + '. Imported as one entry of ' + money(spent) + '.');
+        plan.entries.push({ kind: kind, category_key: c.key, amount: r2(spent), occurred_on: fb, note: 'Total from the old app (individual entries not used)', label: c.label });
+      } else {
+        warn.push(c.label + ': the old entries add to ' + money(sum) + ' but the saved total is $0.00. Nothing imported for it.');
+      }
+    });
+
+    // goals
+    var pm = shiftYm(ym, -1), named = {};
+    var existing = {}; S.goals.forEach(function (g) { existing[String(g.name).trim().toLowerCase()] = 1; });
+    funds.forEach(function (f) {
+      var name = String((f && f.name) || '').trim(); if (!name) return;
+      named[name] = 1;
+      if (existing[name.toLowerCase()]) { warn.push('Goal "' + name + '" already exists in the new app, so it was skipped.'); return; }
+      var saved = Math.max(0, r2(numOf(f.saved))), cur = Math.min(saved, Math.max(0, r2(numOf(gm[name]))));
+      plan.goals.push({ name: name, target: numOf(f.target) > 0 ? r2(numOf(f.target)) : 5000, deadline: normDeadline(f.deadline),
+        prior: r2(saved - cur), prior_on: pm + '-' + pad(lastDay(pm)), current: r2(cur), current_on: fb, saved: saved });
+    });
+    Object.keys(gm).forEach(function (k) { if (!named[k] && numOf(gm[k]) > 0) warn.push('This month\'s ' + money(gm[k]) + ' toward "' + k + '" has no matching goal, so it was left out.'); });
+
+    // planned expenses
+    plannedOld.forEach(function (p) {
+      if (!p) return;
+      var c = catByKey(p.catId), a = numOf(p.amount), ds = String(p.desc || '').trim();
+      if (!c || DRAWDOWN.indexOf(c.section) < 0 || a <= 0 || !ds) { warn.push('Skipped a planned expense that could not be matched: ' + (ds || 'no description') + '.'); return; }
+      plan.planned.push({ category_key: c.key, description: ds.slice(0, 200), amount: r2(a), planned_for: /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? p.date : '', label: c.label });
+    });
+
+    // trip spend this calendar year
+    if (Number(trip.year) === new Date().getFullYear() && numOf(trip.spent) > 0) plan.trip = { amount: r2(numOf(trip.spent)), occurred_on: ymd(new Date()) };
+
+    // anything already in the new app (test entries) stays; flag it
+    var live = S.txs.filter(function (t) { return !t.voided_at && t.kind !== 'adjustment'; }).length;
+    if (live || S.goals.length || S.planned.length) warn.push('The new app already holds ' + live + ' entr' + (live === 1 ? 'y' : 'ies') + ', ' + S.goals.length + ' goal' + (S.goals.length === 1 ? '' : 's') + ' and ' + S.planned.length + ' planned expense' + (S.planned.length === 1 ? '' : 's') + '. The import adds to these. If they were only tests, undo them first.');
+    return plan;
+  }
+
+  function impPayload(p) {
+    return {
+      categories: p.categories.map(function (c) { return { key: c.key, default_amount: c.default_amount }; }),
+      months: p.months,
+      goals: p.goals.map(function (g) { return { name: g.name, target: g.target, deadline: g.deadline, prior: g.prior, prior_on: g.prior_on, current: g.current, current_on: g.current_on }; }),
+      entries: p.entries.map(function (e) { return { kind: e.kind, category_key: e.category_key, amount: e.amount, occurred_on: e.occurred_on, note: e.note }; }),
+      planned: p.planned.map(function (e) { return { category_key: e.category_key, description: e.description, amount: e.amount, planned_for: e.planned_for }; }),
+      trip: p.trip
+    };
+  }
+
+  function impLoad(raw, from) {
+    if (!raw || raw.app !== 'sophias-budget-backup' || !raw.data) throw new Error('That is not a budget backup file.');
+    var ym = guessOpenYm(jparse(raw.data.sophias_history_v1));
+    var plan = buildPlan(raw, ym);
+    S.imp = { raw: raw, from: from, ym: ym, plan: plan, targetStr: String(plan.monthSum), note: '', tested: null, confirm: false };
+  }
+  function impFromText(text, from) {
+    var raw = jparse(String(text || '').trim());
+    if (!raw) throw new Error('Could not read that. Use the backup file as it was sent, or paste all of the text.');
+    impLoad(raw, from);
+  }
+  function impFromDevice() {
+    var data = {}, n = 0;
+    ['sophias_budget_v2', 'sophias_history_v1', 'sophias_funds_v1', 'sophias_rollover_v1', 'sophias_entrylog_v1', 'sophias_incomelog_v1',
+     'sophias_goals_monthly_v1', 'sophias_trip_v1', 'sophias_planned_v1', 'sophias_vardefaults_v1'].forEach(function (k) {
+      try { var v = localStorage.getItem(k); if (v != null) { data[k] = v; n++; } } catch (e) {}
+    });
+    if (!n || (!data.sophias_history_v1 && !data.sophias_budget_v2)) throw new Error('Nothing from the old app is saved on this device. Use a backup file from Sophia\'s phone.');
+    impLoad({ app: 'sophias-budget-backup', format: 1, exported_at: new Date().toISOString(), data: data }, 'device');
+  }
+  function impSetErr(msg) { S.impErr = msg || ''; }
+
+  function impCall(dry, target, note) {
+    return sb.rpc('import_legacy', { p_household: S.hid, p_payload: impPayload(S.imp.plan), p_target: target, p_adj_note: note || null, p_dry_run: dry })
+      .then(function (r) {
+        if (r.error) {
+          var m = r.error.message || '';
+          if (dry && m.indexOf('DRYRUN ') === 0) return jparse(m.slice(7));
+          if (/Could not find the function|PGRST202|does not exist/i.test(m + ' ' + (r.error.code || ''))) {
+            throw new Error('The import function is not installed yet. Run migration_stage5.sql in the Supabase SQL Editor first, then try again.');
+          }
+          throw r.error;
+        }
+        return r.data;
+      });
+  }
+  function impTarget() {
+    var v = parseFloat(String(S.imp.targetStr).replace(/[$,\s]/g, ''));
+    return isFinite(v) && Math.abs(v) < 10000000 ? r2(v) : null;
+  }
+
+  function importCard() {
+    var done = S.settings.migration_v1;
+    var h = '<div class="card"><h2>Import from the old app</h2>';
+    if (done) {
+      var rp = done.report || {};
+      return h + '<div class="note" style="margin-top:0">Completed ' + esc(when(done.at)) + ' by ' + esc(who(done.by)) + ': ' + (rp.months_filed || 0) + ' months filed, ' +
+        (rp.goals || 0) + ' goals, ' + (rp.entries || 0) + ' entries. The opening balance adjustment is under Adjustments on record. The import can only run once.</div></div>';
+    }
+    var im = S.imp;
+    if (!im) {
+      h += '<div class="note" style="margin-top:0">The old app\'s data is saved on Sophia\'s phone. On her phone: old app, Settings, "Save a full backup", then share the file with you. Load it here. Nothing is written until you confirm at the end.</div>' +
+        '<input class="inp" type="file" id="imp-file" accept=".json,application/json,text/plain" style="margin-top:10px">' +
+        '<textarea class="inp" id="imp-paste" rows="3" placeholder="Or paste the backup text here" style="margin-top:8px;resize:vertical"></textarea>' +
+        '<div class="dd-act" style="margin-top:8px"><button class="btn" data-act="imp-paste">Read pasted text</button><button class="sbtn" data-act="imp-device">Read from this device</button></div>';
+      if (S.impErr) h += '<div class="note" style="color:var(--danger)">' + esc(S.impErr) + '</div>';
+      return h + '</div>';
+    }
+    var p = im.plan, t = im.tested, tgt = impTarget();
+    h += '<div class="note" style="margin-top:0">Backup read ' + (im.from === 'device' ? 'from this device' : 'from the file') +
+      (im.raw.exported_at ? ' (made ' + esc(new Date(im.raw.exported_at).toLocaleDateString('en-US')) + ')' : '') + '. Review it, run the test, then import.</div>';
+    h += '<div class="sec-title">What was found</div>';
+    h += '<div class="row"><span class="lbl">Months to file</span><span class="amt">' + p.months.length + (p.latestHist ? ' (through ' + esc(ymLabel(p.latestHist)) + ')' : '') + '</span></div>';
+    h += '<div class="row"><span class="lbl">Their leftovers add up to</span><span class="amt ' + (p.monthSum < 0 ? 'neg' : 'pos') + '">' + money(p.monthSum) + '</span></div>';
+    h += '<div class="row"><span class="lbl">Old app\'s saved running balance</span><span class="amt ' + (p.oldBalance < 0 ? 'neg' : 'pos') + '">' + money(p.oldBalance) + '</span></div>';
+    var gap = r2(p.oldBalance - p.monthSum);
+    h += '<div class="row"><span class="lbl">Difference</span><span class="amt ' + (gap < -0.005 ? 'neg' : '') + '">' + money(gap) + '</span></div>';
+    if (Math.abs(gap) > 0.005) {
+      h += '<div class="note">The saved balance in the old app can be typed over by hand. A difference means it was edited, or the history is missing months. Settle the true opening balance with the other administrator before you import.</div>';
+    } else {
+      h += '<div class="note">The saved balance matches the filed months, so it was never edited by hand.</div>';
+    }
+    if (p.alreadyFiled) h += '<div class="note">' + p.alreadyFiled + ' month' + (p.alreadyFiled === 1 ? ' is' : 's are') + ' already filed in the new app and will not be touched.</div>';
+    h += '<div class="row"><span class="lbl">Goals</span><span class="amt">' + p.goals.length + ' (' + money(p.goals.reduce(function (a, g) { return a + g.saved; }, 0)) + ' saved)</span></div>';
+    h += '<div class="row"><span class="lbl">This month\'s entries</span><span class="amt">' + p.entries.length + ' (' + money(p.entries.reduce(function (a, e) { return a + (e.kind === 'income' ? 0 : e.amount); }, 0)) + ' spent)</span></div>';
+    h += '<div class="row"><span class="lbl">Planned expenses</span><span class="amt">' + p.planned.length + '</span></div>';
+    h += '<div class="row"><span class="lbl">Trip spending this year</span><span class="amt">' + (p.trip ? money(p.trip.amount) : '$0.00') + '</span></div>';
+    if (p.categories.length) {
+      h += '<div class="sec-title">Budget lines that change</div>';
+      p.categories.forEach(function (c) { h += '<div class="row"><span class="lbl">' + esc(c.label) + '</span><span class="amt">' + money(c.from) + ' to ' + money(c.default_amount) + '</span></div>'; });
+    }
+    if (p.warn.length) {
+      h += '<div class="sec-title">Please read</div>';
+      p.warn.forEach(function (w) { h += '<div class="note" style="color:var(--warning)">' + esc(w) + '</div>'; });
+    }
+
+    // choices
+    var opts = [thisYm(), prevYm(), shiftYm(thisYm(), -2)].map(function (y) { return '<option value="' + y + '"' + (y === im.ym ? ' selected' : '') + '>' + esc(ymLabel(y)) + '</option>'; }).join('');
+    h += '<div class="sec-title">Your choices</div><div class="note" style="margin-top:0">Month still open in the old app (this month\'s entries go here)</div>' +
+      '<select class="inp" data-sel="impym" style="margin-top:6px">' + opts + '</select>';
+    h += '<div class="note">Opening running balance. This is the number the new app will show right after the import. It starts at the filed months\' total. If you and the other administrator agree on a different figure, type it. Either way the difference is added as one visible adjustment.</div>' +
+      '<input class="inp" id="imp-target" type="text" inputmode="decimal" value="' + esc(im.targetStr) + '" style="margin-top:6px">' +
+      '<div class="dd-act" style="margin-top:6px"><button class="sbtn" data-act="imp-use-sum">Use filed total ' + money(p.monthSum) + '</button><button class="sbtn" data-act="imp-use-old">Use saved balance ' + money(p.oldBalance) + '</button></div>' +
+      '<input class="inp" id="imp-note" maxlength="120" placeholder="Note for the adjustment (optional)" value="' + esc(im.note) + '" style="margin-top:8px">';
+    if (S.impErr) h += '<div class="note" style="color:var(--danger)">' + esc(S.impErr) + '</div>';
+    h += '<div class="dd-act" style="margin-top:10px"><button class="btn" data-act="imp-test">Run a test (saves nothing)</button><button class="sbtn" data-act="imp-reset">Start over</button></div>';
+
+    if (t) {
+      var r = t.report, fresh = tgt !== null && tgt === t.target && im.ym === t.ym && (im.note || '') === (t.note || '');
+      h += '<div class="sec-title">Test result' + (fresh ? '' : ' (out of date)') + '</div>';
+      h += '<div class="row"><span class="lbl">Months filed</span><span class="amt">' + r.months_filed + (r.months_skipped ? ' (' + r.months_skipped + ' skipped)' : '') + '</span></div>';
+      h += '<div class="row"><span class="lbl">Balance from those months</span><span class="amt">' + money(r.balance_before_adjustment) + '</span></div>';
+      h += '<div class="row"><span class="lbl">Adjustment to reach your figure</span><span class="amt">' + money(r.adjustment) + '</span></div>';
+      h += '<div class="row total"><span class="lbl">Running balance after import</span><span class="amt ' + (Number(r.final_balance) < 0 ? 'neg' : 'pos') + '">' + money(r.final_balance) + '</span></div>';
+      h += '<div class="row"><span class="lbl">Goals, entries, planned, trip</span><span class="amt">' + r.goals + ', ' + r.entries + ', ' + r.planned + ', ' + r.trip_entry + '</span></div>';
+      if (r.months_not_adding_up && r.months_not_adding_up.length) {
+        h += '<div class="note" style="color:var(--warning)">These months were saved by the old app with leftovers that do not equal income minus total: ' + esc(r.months_not_adding_up.join(', ')) + '. They are imported with the old app\'s own leftover.</div>';
+      }
+      if (!fresh) {
+        h += '<div class="note">You changed something since the test. Run the test again.</div>';
+      } else if (im.confirm) {
+        h += '<div class="inline"><div class="q">Import now with an opening balance of <b>' + money(t.target) + '</b>? This cannot be run twice. If anything fails, nothing is saved.</div><div class="fr"><button class="btn danger" data-act="imp-go">Import</button><button class="btn ghost" data-act="imp-cancel">Cancel</button></div></div>';
+      } else {
+        h += '<button class="btn" data-act="imp-ask" style="width:100%;margin-top:10px">Import this</button>';
+      }
+    }
+    return h + '</div>';
+  }
+
+  function impAct(act, el) {
+    var im = S.imp;
+    if (act === 'imp-paste') {
+      try { impFromText(val('imp-paste'), 'file'); impSetErr(''); } catch (e) { impSetErr(e.message); }
+      render(); return;
+    }
+    if (act === 'imp-device') {
+      try { impFromDevice(); impSetErr(''); } catch (e) { impSetErr(e.message); }
+      render(); return;
+    }
+    if (!im) return;
+    if (act === 'imp-reset') { S.imp = null; impSetErr(''); render(); return; }
+    if (act === 'imp-use-sum') { im.targetStr = String(im.plan.monthSum); im.tested = null; im.confirm = false; render(); return; }
+    if (act === 'imp-use-old') { im.targetStr = String(im.plan.oldBalance); im.tested = null; im.confirm = false; render(); return; }
+    if (act === 'imp-cancel') { im.confirm = false; render(); return; }
+    if (act === 'imp-ask') { im.confirm = true; render(); return; }
+    if (act === 'imp-test') {
+      var tg = impTarget();
+      if (tg === null) { impSetErr('Enter the opening balance as a number, for example -3000 or 150.25.'); render(); return; }
+      impSetErr(''); im.note = val('imp-note').trim(); im.confirm = false;
+      var ym0 = im.ym, note0 = im.note;
+      run(function () {
+        return impCall(true, tg, note0).then(function (rep) {
+          if (!rep) throw new Error('The test did not return a result.');
+          im.tested = { target: tg, ym: ym0, note: note0, report: rep }; render();
+        });
+      }, 'Test finished. Nothing was saved.');
+      return;
+    }
+    if (act === 'imp-go') {
+      var t = im.tested;
+      if (!t || impTarget() !== t.target || im.ym !== t.ym) { impSetErr('Run the test again first.'); im.confirm = false; render(); return; }
+      run(function () {
+        return impCall(false, t.target, t.note).then(function () { S.imp = null; impSetErr(''); S.tab = 'admin'; return refresh(); });
+      }, 'Import complete');
+      return;
+    }
+  }
+
+  // ---------- stage 4: assistant (daily tip, chat, scan) ----------
+  var QUICK = ['How am I doing this month?', 'Where do I tend to overspend?', 'What should I do with my leftover?', 'Help me plan an expense'];
+
+  function errMsg(err) {
+    var st = err && err.context && err.context.status;
+    var fallback = st === 404 ? 'The assistant is not switched on yet.' : 'The assistant could not answer right now.';
+    if (err && err.context && typeof err.context.json === 'function') {
+      return err.context.json().then(function (j) { return (j && j.error) || fallback; }, function () { return fallback; });
+    }
+    return Promise.resolve(friendly(err));
+  }
+  // Every Claude call goes through the server function, which checks who you are and builds the numbers itself.
+  function callAssistant(body) {
+    return sb.functions.invoke('assistant', { body: body }).then(function (r) {
+      if (r.error) return errMsg(r.error).then(function (m) { throw new Error(m); });
+      if (r.data && r.data.error) throw new Error(r.data.error);
+      return r.data;
+    });
+  }
+
+  function tipHtml() {
+    if (!S.tip || S.ym !== thisYm()) return '';
+    var urgent = S.tip.level === 'urgent';
+    return '<div class="card tipcard' + (urgent ? ' urgent' : '') + '"><h2>' + (urgent ? '🚨 Claude' : '✨ Claude') + '</h2>' +
+      '<div style="font-size:16px;line-height:1.45">' + esc(S.tip.text) + '</div>' +
+      '<button class="sbtn" data-act="tip-more" style="margin-top:10px">Tell me more →</button></div>';
+  }
+  function paintTip() { var s = $('tip-slot'); if (s) s.innerHTML = tipHtml(); }
+  function loadTip() {
+    var key = 'bt_tip_' + S.user.id, day = ymd(new Date());
+    try {
+      var c = JSON.parse(localStorage.getItem(key) || 'null');
+      if (c && c.day === day && c.text) { S.tip = c; paintTip(); return; }
+    } catch (e) { /* ignore */ }
+    callAssistant({ mode: 'tip' }).then(function (d) {
+      if (!d || !d.tip) return;
+      S.tip = { day: day, text: d.tip, level: d.level };
+      try { localStorage.setItem(key, JSON.stringify(S.tip)); } catch (e) { /* ignore */ }
+      paintTip();
+    }).catch(function () { /* the daily tip is optional */ });
+  }
+
+  function chatSinceKey() { return 'bt_chat_since_' + S.user.id; }
+  function chatSince() { try { return localStorage.getItem(chatSinceKey()) || null; } catch (e) { return null; } }
+  function lockScroll() { document.body.style.overflow = ($('chat').classList.contains('hidden') && $('scan').classList.contains('hidden')) ? '' : 'hidden'; }
+  function bubble(text, cls) {
+    var d = document.createElement('div'); d.className = 'bubble ' + cls; d.textContent = text;
+    var box = $('chat-msgs'); box.appendChild(d); box.scrollTop = box.scrollHeight; return d;
+  }
+  function openChat(thenSend) {
+    $('chat').classList.remove('hidden'); lockScroll();
+    $('chat-msgs').innerHTML = '';
+    var q = sb.from('chat_messages').select('role, content, created_at').eq('user_id', S.user.id)
+      .order('created_at', { ascending: false }).limit(60);
+    var since = chatSince(); if (since) q = q.gt('created_at', since);
+    q.then(ck).then(function (rows) {
+      rows.reverse().forEach(function (m) { bubble(m.content, m.role === 'user' ? 'user' : 'claude'); });
+      $('chat-quick').classList.toggle('hidden', rows.length > 0 || !!thenSend);
+      if (thenSend) sendChat(thenSend);
+    }).catch(function (e) {
+      bubble('Could not load earlier messages: ' + friendly(e), 'fail');
+      if (thenSend) sendChat(thenSend);
+    });
+  }
+  function closeChat() { $('chat').classList.add('hidden'); lockScroll(); }
+
+  function sendChat(text) {
+    text = String(text || '').trim();
+    if (!text || S.chatBusy) return;
+    S.chatBusy = true; $('chat-send').disabled = true; $('chat-quick').classList.add('hidden');
+    bubble(text, 'user');
+    var wait = bubble('Thinking…', 'claude loading');
+    callAssistant({ mode: 'chat', message: text, since: chatSince() }).then(function (d) {
+      wait.className = 'bubble claude'; wait.textContent = d.reply;
+      $('chat-msgs').scrollTop = $('chat-msgs').scrollHeight;
+      if (d.action) return runAssistantAction(d.action);
+    }).catch(function (e) {
+      wait.className = 'bubble fail'; wait.textContent = friendly(e);
+    }).then(function () { S.chatBusy = false; $('chat-send').disabled = false; });
+  }
+
+  // Only the safe, member-level actions run here, and the database still enforces every rule.
+  function runAssistantAction(a) {
+    var p;
+    if (a.type === 'set_default') {
+      p = sb.from('categories').update({ default_amount: a.value }).eq('household_id', S.hid).eq('key', a.category).select()
+        .then(function (r) { needRow(r, 'That change was not allowed.'); }).then(refresh)
+        .then(function () { bubble('✓ ' + a.label + ' budget set to ' + money(a.value), 'note'); });
+    } else if (a.type === 'add_goal') {
+      p = sb.from('goals').insert({ household_id: S.hid, name: a.name, target: a.target, deadline: a.deadline })
+        .then(function (r) { if (r.error) throw r.error; }).then(refresh)
+        .then(function () { bubble('✓ Goal "' + a.name + '" created', 'note'); });
+    } else if (a.type === 'add_goal_contribution') {
+      p = insertTx({ kind: 'goal', goal_id: a.goal_id, amount: a.amount, occurred_on: defaultDateFor(thisYm()) }).then(refresh)
+        .then(function () { bubble('✓ ' + money(a.amount) + ' set aside for ' + a.name, 'note'); });
+    } else { return Promise.resolve(); }
+    return p.catch(function (e) { bubble('That change did not go through: ' + friendly(e), 'fail'); });
+  }
+
+  // ----- scanning -----
+  function openScan() {
+    S.scan = { mode: 'expense', busy: false, err: null, preview: null, result: null };
+    $('scan').classList.remove('hidden'); lockScroll(); renderScan();
+  }
+  function closeScan() { $('scan').classList.add('hidden'); S.scan = null; lockScroll(); }
+  function scanErr(msg) { var e = $('scan-err'); if (e) { e.textContent = msg; e.classList.remove('hidden'); } var b = $('scan-body'); if (b) b.scrollTop = 0; }
+
+  function fileToJpeg(file, maxDim) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, maxDim / Math.max(img.width, img.height));
+        var c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Could not read that photo. Try another.')); };
+      img.src = url;
+    });
+  }
+  function handleScanFile(file) {
+    if (!file || !S.scan) return;
+    if (!/^image\//.test(file.type)) { S.scan.err = 'Please choose a photo.'; renderScan(); return; }
+    S.scan.err = null; S.scan.result = null; S.scan.busy = true; renderScan();
+    var mode = S.scan.mode;
+    fileToJpeg(file, 1600).then(function (dataUrl) {
+      if (S.scan) { S.scan.preview = dataUrl; renderScan(); }
+      return callAssistant({ mode: 'scan', scan_mode: mode, image: { base64: dataUrl.split(',')[1], media_type: 'image/jpeg' } });
+    }).then(function (res) {
+      if (S.scan) { S.scan.busy = false; S.scan.result = res; renderScan(); }
+    }).catch(function (e) {
+      if (S.scan) { S.scan.busy = false; S.scan.err = friendly(e); renderScan(); }
+    });
+  }
+  function scanDateDefault(d) {
+    var today = ymd(new Date()), min = prevYm() + '-01';
+    return (d && d >= min && d <= today) ? d : today;
+  }
+  function dateField(res) {
+    var today = ymd(new Date()), min = S.isAdmin ? '' : ' min="' + prevYm() + '-01"';
+    return '<input class="inp" id="sc-date" type="date" value="' + scanDateDefault(res.date) + '"' + min + ' max="' + today + '">';
+  }
+  function scanResultHtml(res) {
+    var h = '';
+    if (res.kind === 'deposit') {
+      if (!res.income || !res.income.length) return '<div class="err">No income lines are set up.</div>';
+      var o = ''; res.income.forEach(function (c) { o += '<option value="' + esc(c.key) + '">' + esc(c.label) + '</option>'; });
+      return '<div class="card"><h2>Deposit found</h2><div class="note" style="margin-top:0">' +
+        (res.amount > 0 ? esc(res.source) : 'I could not read an amount. Please type it in.') + '</div>' +
+        '<div class="note">Which income?</div><select class="inp" id="sc-inc">' + o + '</select>' +
+        '<div class="note">Amount $</div><input class="inp" id="sc-damt" type="number" inputmode="decimal" step="0.01" value="' + (res.amount > 0 ? esc(res.amount) : '') + '">' +
+        '<div class="note">Date</div>' + dateField(res) +
+        '<button class="btn ok" data-act="scan-apply" style="width:100%;margin-top:12px">Log as income</button></div>';
+    }
+    if (!res.items || !res.items.length) {
+      return '<div class="card"><div class="note" style="margin-top:0">I could not find any items. Try a clearer, well-lit photo with the receipt flat on a table.</div></div>';
+    }
+    h += '<div class="card"><h2>Items found</h2><div class="note" style="margin-top:0">Receipt date</div>' + dateField(res) + '<div class="note">Untick anything you do not want to add, and fix any category.</div>';
+    res.items.forEach(function (it, i) {
+      var opts = '<option value="">Choose…</option>';
+      res.categories.forEach(function (c) { opts += '<option value="' + esc(c.key) + '"' + (c.key === it.category ? ' selected' : '') + '>' + esc(c.label) + '</option>'; });
+      h += '<div class="dd"><label style="display:flex;gap:10px;align-items:flex-start;font-size:15px"><input type="checkbox" id="sc-on-' + i + '" checked style="margin-top:3px;width:20px;height:20px;flex-shrink:0"><span class="lbl">' + esc(it.item || 'Item') + '</span></label>' +
+        '<div class="dd-ctl"><select class="inp" id="sc-cat-' + i + '">' + opts + '</select><input class="inp" id="sc-amt-' + i + '" type="number" inputmode="decimal" step="0.01" value="' + esc(it.amount) + '" style="max-width:110px"></div></div>';
+    });
+    return h + '<button class="btn ok" data-act="scan-apply" style="width:100%;margin-top:12px">Add to my spending</button></div>';
+  }
+  function renderScan() {
+    var s = S.scan; if (!s) return;
+    var h = '<div class="wrap"><div id="scan-err" class="err' + (s.err ? '' : ' hidden') + '">' + esc(s.err || '') + '</div>' +
+      '<div class="card"><div style="display:flex;gap:8px;margin-bottom:12px">' +
+      '<button class="btn' + (s.mode === 'expense' ? '' : ' ghost') + '" style="flex:1" data-act="scan-mode" data-key="expense">💸 Receipt</button>' +
+      '<button class="btn' + (s.mode === 'deposit' ? ' ok' : ' ghost') + '" style="flex:1" data-act="scan-mode" data-key="deposit">💰 Deposit</button></div>' +
+      '<label class="btn" style="display:block;text-align:center;cursor:pointer">📷 Take or choose a photo<input type="file" accept="image/*" id="scan-file" style="display:none"></label>' +
+      '<div class="note">' + (s.mode === 'deposit' ? 'Photograph a deposit slip or bank receipt.' : 'Lay the receipt flat in good light. You can fix categories before anything is saved.') + '</div></div>';
+    if (s.preview) h += '<div class="card" style="text-align:center"><img src="' + esc(s.preview) + '" alt="Your photo" style="max-width:100%;max-height:220px;border-radius:8px"></div>';
+    if (s.busy) h += '<div class="spinner" style="padding:20px">Reading the photo…</div>';
+    if (s.result) h += scanResultHtml(s.result);
+    $('scan-body').innerHTML = h + '</div>';
+  }
+  function applyScan() {
+    var s = S.scan, res = s && s.result; if (!res || S.busy) return;
+    var date = val('sc-date'); if (!date) { scanErr('Pick a date.'); return; }
+    var rows = [];
+    if (res.kind === 'deposit') {
+      var da = parseAmount(val('sc-damt')); if (!da) { scanErr('Enter the deposit amount.'); return; }
+      rows.push({ household_id: S.hid, kind: 'income', category_key: val('sc-inc'), amount: da, occurred_on: date,
+        note: (res.source && res.source !== 'unknown') ? 'Scanned: ' + res.source : 'Scanned deposit' });
+    } else {
+      for (var i = 0; i < res.items.length; i++) {
+        var on = $('sc-on-' + i); if (!on || !on.checked) continue;
+        var cat = val('sc-cat-' + i), am = parseAmount(val('sc-amt-' + i));
+        if (!cat) { scanErr('Choose a category for each item you keep.'); return; }
+        if (!am) { scanErr('Check the amounts.'); return; }
+        rows.push({ household_id: S.hid, kind: 'expense', category_key: cat, amount: am, occurred_on: date, note: res.items[i].item || 'Scanned item' });
+      }
+      if (!rows.length) { scanErr('Nothing is selected.'); return; }
+    }
+    S.busy = true;
+    sb.from('transactions').insert(rows).then(function (r) { if (r.error) throw r.error; }).then(function () {
+      S.busy = false; closeScan(); toast(rows.length + (rows.length === 1 ? ' entry' : ' entries') + ' added'); return refresh();
+    }).catch(function (e) { S.busy = false; scanErr(friendly(e)); });
+  }
+
+  // ---------- startup ----------
+  function loadMember() {
+    return sb.from('household_members')
+      .select('household_id, role, display_name, households(name)')
+      .eq('user_id', S.user.id)
+      .then(function (r) { if (r.error) throw r.error; return (r.data && r.data[0]) || null; });
+  }
+
+  function route(session) {
+    if (!session) { show('v-login'); return; }
+    S = freshState(); S.user = session.user;
+    show('v-loading');
+    loadMember().then(function (member) {
+      if (!member) {
+        $('denied-msg').textContent = 'You are signed in as ' + (S.user.email || 'this account') +
+          ', but it is not part of the household. Ask the family administrator to add this email, or sign in with a different account.';
+        show('v-denied'); return;
+      }
+      S.member = member; S.hid = member.household_id; S.isAdmin = member.role === 'admin';
+      return loadAll().then(render).then(loadTip);
+    }).catch(function (e) {
+      show('v-login'); showErr('login-err', 'Could not load: ' + friendly(e));
+    });
+  }
+
+  $('btn-google').addEventListener('click', signIn);
+  $('btn-out').addEventListener('click', signOut);
+  $('btn-denied-out').addEventListener('click', signOut);
+  document.addEventListener('click', onClick);
+  $('chat-input').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); var t = $('chat-input').value; $('chat-input').value = ''; sendChat(t); }
+  });
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (t && t.id === 'scan-file') { handleScanFile(t.files && t.files[0]); return; }
+    if (t && t.id === 'imp-file') {
+      var f = t.files && t.files[0]; if (!f) return;
+      var fr = new FileReader();
+      fr.onload = function () { try { impFromText(fr.result, 'file'); S.impErr = ''; } catch (e) { S.impErr = e.message; } render(); };
+      fr.onerror = function () { S.impErr = 'Could not read that file.'; render(); };
+      fr.readAsText(f); return;
+    }
+    if (t && t.getAttribute && t.getAttribute('data-sel') === 'impym' && S.imp) {
+      S.imp.ym = t.value; S.imp.plan = buildPlan(S.imp.raw, S.imp.ym); S.imp.tested = null; S.imp.confirm = false; render(); return;
+    }
+    if (t && t.getAttribute && t.getAttribute('data-sel') === 'reqtype') { S.reqType = t.value; render(); }
+  });
+  document.addEventListener('input', function (ev) {
+    var t = ev.target;
+    if (!t || !S.imp) return;
+    if (t.id === 'imp-target') S.imp.targetStr = t.value;
+    else if (t.id === 'imp-note') S.imp.note = t.value.trim();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (b) {
+    b.addEventListener('click', function () { resetForms(); S.tab = b.getAttribute('data-tab'); if (S.loaded) { render(); window.scrollTo(0, 0); } });
+  });
+  $('ver-login').textContent = 'Current version: ' + VERSION;
+  $('ver-app').textContent = 'Current version: ' + VERSION;
+
+  var routed = false;
+  sb.auth.onAuthStateChange(function (event, session) {
+    if (event === 'SIGNED_OUT') { show('v-login'); return; }
+    if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
+      if (routed && S.user && session && session.user && session.user.id === S.user.id) return;
+      routed = true;
+      route(session);
+    }
+  });
+})();
+</script>
+</body>
+</html>

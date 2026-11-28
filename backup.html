@@ -1,0 +1,136 @@
+<!doctype html>
+<!--
+  BUDGET TRACKER - backup page
+  CURRENT VERSION: backup page 1.0 (for the move from v1.10 to v2.0-LEDGER)
+  Reads the old app's saved budget data from THIS device and packages it as a backup file.
+  Left out on purpose: the PIN, the Claude API key, chat history, and personal notes.
+  Nothing is sent anywhere by this page. You choose where the file goes.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B2A4A">
+<title>Save a Backup</title>
+<style>
+  :root { --navy:#1B2A4A; --gold:#B8975A; --bg:#F5F1EA; --card:#fff; --muted:#6B7080; --border:#E0D9CE; --ok:#2E7D52; --bad:#7C3030; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: Georgia, 'Times New Roman', serif; background:var(--bg); color:var(--navy); padding-bottom:40px; overflow-x:hidden; }
+  .hdr { background:var(--navy); color:#fff; padding:16px; padding-top:max(16px, env(safe-area-inset-top)); }
+  .hdr h1 { font-size:19px; }
+  .hdr .sub { font-size:12px; color:rgba(255,255,255,.65); margin-top:2px; }
+  .wrap { max-width:560px; margin:0 auto; padding:14px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:14px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:normal; margin-bottom:10px; }
+  p { font-size:15px; line-height:1.5; margin-bottom:8px; }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:15px; }
+  .row:last-child { border-bottom:none; }
+  .row b { white-space:nowrap; }
+  .btn { display:block; width:100%; padding:15px; margin-top:10px; border:none; border-radius:10px; background:var(--navy); color:#fff; font-size:16px; font-family:inherit; cursor:pointer; }
+  .btn.ghost { background:#fff; color:var(--navy); border:1.5px solid var(--navy); }
+  .btn[disabled] { opacity:.4; }
+  .msg { margin-top:10px; font-size:14px; line-height:1.45; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  a.back { display:block; text-align:center; margin-top:6px; color:var(--navy); font-size:15px; }
+  textarea { width:100%; height:90px; margin-top:10px; font-size:12px; font-family:monospace; border:1px solid var(--border); border-radius:8px; padding:8px; }
+  .ver { text-align:center; font-size:11px; color:var(--muted); margin-top:14px; }
+</style>
+</head>
+<body>
+<div class="hdr"><h1>Save a Backup</h1><div class="sub">Sophia's Budget, old app</div></div>
+<div class="wrap">
+
+  <div class="card">
+    <h2>What this page found</h2>
+    <div id="found"></div>
+    <div id="nodata" class="msg bad" style="display:none">
+      Nothing found on this device. Open this page from inside the budget app (Settings, then "Save a full backup"), on the phone you normally use for the budget.
+    </div>
+  </div>
+
+  <div class="card" id="actions">
+    <h2>Send it to Pericles</h2>
+    <p>This makes one small file with your budget history, goals and this month's entries. It does not include your PIN or your Claude key.</p>
+    <button class="btn" id="b-share">Share the backup</button>
+    <button class="btn ghost" id="b-dl">Save it as a file</button>
+    <button class="btn ghost" id="b-copy">Copy it as text</button>
+    <div class="msg" id="out"></div>
+    <textarea id="txt" style="display:none" readonly></textarea>
+  </div>
+
+  <a class="back" href="index.html">Back to the budget</a>
+  <div class="ver">Current version: backup page 1.0</div>
+</div>
+
+<script>
+(function () {
+  // Only budget data is saved. PIN, API key, chat and notes are never read.
+  var KEYS = ['sophias_budget_v2', 'sophias_history_v1', 'sophias_funds_v1', 'sophias_rollover_v1',
+              'sophias_entrylog_v1', 'sophias_incomelog_v1', 'sophias_goals_monthly_v1',
+              'sophias_trip_v1', 'sophias_planned_v1', 'sophias_vardefaults_v1'];
+  function $(id) { return document.getElementById(id); }
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function parse(k) { try { return JSON.parse(get(k)); } catch (e) { return null; } }
+  function money(n) { var v = Math.round((Number(n) || 0) * 100) / 100; return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+  var data = {}, n = 0;
+  KEYS.forEach(function (k) { var v = get(k); if (v != null) { data[k] = v; n++; } });
+
+  function build() {
+    return JSON.stringify({ app: 'sophias-budget-backup', format: 1, exported_at: new Date().toISOString(), data: data });
+  }
+
+  var hist = parse('sophias_history_v1') || [], funds = parse('sophias_funds_v1') || [];
+  var planned = parse('sophias_planned_v1') || [];
+  var found = $('found'), rows = [
+    ['Months filed', hist.length],
+    ['Goals', funds.length],
+    ['Planned expenses', planned.length],
+    ['Running balance', money(parseFloat(get('sophias_rollover_v1')) || 0)]
+  ];
+  if (!n || (!hist.length && !get('sophias_budget_v2'))) {
+    $('nodata').style.display = 'block';
+    ['b-share', 'b-dl', 'b-copy'].forEach(function (id) { $(id).disabled = true; });
+  }
+  found.innerHTML = rows.map(function (r) { return '<div class="row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('');
+
+  var name = 'sophias-budget-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  function say(t, ok) { $('out').className = 'msg ' + (ok ? 'ok' : 'bad'); $('out').textContent = t; }
+
+  $('b-dl').addEventListener('click', function () {
+    try {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([build()], { type: 'application/json' }));
+      a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      say('Saved as ' + name + '. Send that file to Pericles.', true);
+    } catch (e) { say('Could not save a file here. Try "Copy it as text" instead.', false); }
+  });
+
+  $('b-share').addEventListener('click', function () {
+    var file;
+    try { file = new File([build()], name, { type: 'application/json' }); } catch (e) { file = null; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Budget backup' })
+        .then(function () { say('Shared. Thank you.', true); })
+        .catch(function (e) { if (e && e.name !== 'AbortError') say('Sharing did not work. Try "Save it as a file" or "Copy it as text".', false); });
+    } else {
+      say('This phone cannot share a file from here. Use "Save it as a file" or "Copy it as text".', false);
+    }
+  });
+
+  $('b-copy').addEventListener('click', function () {
+    var t = build(), box = $('txt');
+    box.style.display = 'block'; box.value = t; box.focus(); box.select();
+    var done = false;
+    try { done = document.execCommand('copy'); } catch (e) {}
+    if (!done && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function () { say('Copied. Paste it into a message to Pericles.', true); },
+        function () { say('Select the text below, copy it, and paste it into a message to Pericles.', false); });
+    } else {
+      say(done ? 'Copied. Paste it into a message to Pericles.' : 'Select the text below, copy it, and paste it into a message to Pericles.', done);
+    }
+  });
+})();
+</script>
+</body>
+</html>
