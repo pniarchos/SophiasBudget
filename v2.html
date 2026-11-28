@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B2A4A">
+<title>Budget Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  :root {
+    --navy: #1B2A4A; --gold: #B8975A; --bg: #F5F1EA; --card: #FFFFFF;
+    --text: #1B2A4A; --muted: #6B7080; --border: #E0D9CE;
+    --success: #2E7D52; --warning: #8A5A00; --danger: #7C3030;
+    --radius: 14px; --radius-sm: 9px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { max-width: 100%; }
+  body { font-family: Georgia, 'Times New Roman', serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; padding-bottom: 40px; }
+  .hidden { display: none !important; }
+
+  /* header */
+  .hdr { background: var(--navy); color: #fff; padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; }
+  .hdr-title { flex: 1; min-width: 0; }
+  .hdr-title h1 { font-size: 19px; font-weight: bold; }
+  .hdr-title .sub { font-size: 12px; color: rgba(255,255,255,.65); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { font-size: 11px; font-weight: bold; letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 20px; background: var(--gold); color: var(--navy); white-space: nowrap; }
+  .badge.member { background: rgba(255,255,255,.18); color: #fff; }
+  .hdr-btn { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 12px; font-family: Georgia, serif; cursor: pointer; white-space: nowrap; }
+
+  /* layout */
+  .wrap { padding: 14px 14px 0; max-width: 560px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; font-weight: normal; }
+  .big { font-size: 34px; font-weight: bold; }
+  .big.neg { color: var(--danger); }
+  .big.pos { color: var(--success); }
+  .note { font-size: 13px; color: var(--muted); line-height: 1.45; margin-top: 6px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
+  .row:last-child { border-bottom: none; }
+  .row .amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row .lbl { min-width: 0; overflow-wrap: anywhere; }
+  .sec-title { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--gold); margin: 14px 0 2px; font-weight: bold; }
+  .sec-title:first-of-type { margin-top: 0; }
+
+  /* login */
+  .login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px 22px; text-align: center; }
+  .login .logo { width: 84px; height: 84px; margin-bottom: 18px; }
+  .login h1 { font-size: 26px; margin-bottom: 8px; }
+  .login p { color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 320px; margin-bottom: 26px; }
+  .g-btn { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 14px 20px; font-size: 16px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; width: 100%; max-width: 320px; }
+  .g-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .btn { background: var(--navy); color: #fff; border: none; border-radius: var(--radius-sm); padding: 12px 18px; font-size: 15px; font-family: Georgia, serif; font-weight: bold; cursor: pointer; }
+  .btn.ghost { background: none; color: var(--text); border: 1.5px solid var(--border); font-weight: normal; }
+  .err { background: #FBEFEF; border: 1px solid #E8C6C6; color: var(--danger); border-radius: var(--radius-sm); padding: 12px 14px; font-size: 14px; line-height: 1.45; margin-bottom: 14px; overflow-wrap: anywhere; }
+  .ver { text-align: center; font-size: 11px; color: var(--muted); margin-top: 18px; letter-spacing: .03em; }
+  .spinner { text-align: center; color: var(--muted); padding: 60px 20px; font-size: 15px; }
+</style>
+</head>
+<body>
+
+<div id="v-loading" class="spinner">Loading…</div>
+
+<!-- LOGIN -->
+<div id="v-login" class="login hidden">
+  <svg class="logo" viewBox="0 0 192 192" xmlns="http://www.w3.org/2000/svg"><rect width="192" height="192" rx="40" fill="#1B2A4A"/><circle cx="96" cy="96" r="58" fill="none" stroke="#B8975A" stroke-width="7"/><text x="96" y="115" text-anchor="middle" font-family="Georgia,serif" font-size="78" font-weight="bold" fill="#B8975A">S</text></svg>
+  <h1>Budget Tracker</h1>
+  <p>A private family budget. Sign in with the Google account your family administrator invited.</p>
+  <div id="login-err" class="err hidden" style="max-width:320px;text-align:left;"></div>
+  <button class="g-btn" id="btn-google">
+    <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+    Sign in with Google
+  </button>
+  <div class="ver" id="ver-login"></div>
+</div>
+
+<!-- NOT A MEMBER -->
+<div id="v-denied" class="login hidden">
+  <h1>Not on the invite list</h1>
+  <p id="denied-msg">You're signed in, but this Google account isn't part of the household. Ask the family administrator to add this email, or sign in with a different account.</p>
+  <button class="btn" id="btn-denied-out">Sign out</button>
+</div>
+
+<!-- APP -->
+<div id="v-app" class="hidden">
+  <div class="hdr">
+    <div class="hdr-title">
+      <h1 id="app-household">Budget Tracker</h1>
+      <div class="sub" id="app-who"></div>
+    </div>
+    <span class="badge" id="app-role"></span>
+    <button class="hdr-btn" id="btn-out">Sign out</button>
+  </div>
+  <div class="wrap">
+    <div id="app-err" class="err hidden"></div>
+
+    <div class="card">
+      <h2>Running balance</h2>
+      <div class="big" id="bal">…</div>
+      <div class="note" id="bal-note">Total carried forward from every filed month, plus any administrator adjustments. It is calculated by the database and cannot be typed over.</div>
+    </div>
+
+    <div class="card">
+      <h2 id="month-title">This month</h2>
+      <div class="row"><span class="lbl">Income logged</span><span class="amt" id="m-income">…</span></div>
+      <div class="row"><span class="lbl">Spent so far</span><span class="amt" id="m-spent">…</span></div>
+      <div class="row"><span class="lbl">Entries</span><span class="amt" id="m-count">…</span></div>
+      <div class="note" id="m-file"></div>
+    </div>
+
+    <div class="card hidden" id="admin-card">
+      <h2>Administrator</h2>
+      <div class="note" style="margin-top:0">You have full visibility and edit rights. Balance adjustments, filed-month corrections, goal targets and the trip cap will appear here in the next build stage.</div>
+    </div>
+
+    <div class="card hidden" id="member-card">
+      <h2>Your access</h2>
+      <div class="note" style="margin-top:0">You can add income and expenses, plan expenses, and adjust your monthly amounts. Past entries stay on the record, and bigger changes go through the administrators.</div>
+    </div>
+
+    <div class="card">
+      <h2>Budget lines</h2>
+      <div id="lines"></div>
+    </div>
+
+    <div class="ver" id="ver-app"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var VERSION = 'v2.0-LEDGER (stage 1: sign-in and roles)';
+  var SUPABASE_URL = 'https://cawhsptfydopvcdbvfvn.supabase.co';
+  // Publishable key: safe in a public page. Data is protected by database rules, not by hiding this.
+  var SUPABASE_KEY = 'sb_publishable_orpqCVq_WwcNJg4iZKGeug_TSQ3l_P9';
+
+  var SECTION_ORDER = ['income_fixed','income_irregular','fixed','variable','charity','optional','buffer'];
+  var SECTION_LABEL = {
+    income_fixed: 'Fixed income', income_irregular: 'Irregular income', fixed: 'Fixed expenses',
+    variable: 'Variable essentials', charity: 'Charitable giving', optional: 'Optional and occasional', buffer: 'Savings buffer'
+  };
+
+  var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }
+  });
+
+  var state = { user: null, member: null, loaded: false };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function money(n) {
+    var v = Number(n) || 0;
+    var s = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (v < 0 ? '-$' : '$') + s;
+  }
+  function show(view) {
+    ['v-loading', 'v-login', 'v-denied', 'v-app'].forEach(function (id) { $(id).classList.add('hidden'); });
+    $(view).classList.remove('hidden');
+  }
+  function showErr(boxId, msg) {
+    var b = $(boxId); b.textContent = msg; b.classList.remove('hidden');
+  }
+  function monthStart() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
+  }
+  function monthName() {
+    return new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }
+
+  function signIn() {
+    $('login-err').classList.add('hidden');
+    var redirect = window.location.origin + window.location.pathname;
+    sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect } })
+      .then(function (r) { if (r.error) showErr('login-err', 'Sign-in failed: ' + r.error.message); });
+  }
+  function signOut() {
+    sb.auth.signOut().then(function () { state = { user: null, member: null, loaded: false }; show('v-login'); });
+  }
+
+  // Figure out who this person is and what they may do
+  function loadMember() {
+    return sb.from('household_members')
+      .select('household_id, role, display_name, households(name)')
+      .eq('user_id', state.user.id)
+      .then(function (r) {
+        if (r.error) throw r.error;
+        return (r.data && r.data[0]) || null;
+      });
+  }
+
+  function loadBalance(hid) {
+    return sb.rpc('running_balance', { hid: hid }).then(function (r) {
+      if (r.error) throw r.error;
+      return Number(r.data) || 0;
+    });
+  }
+  function loadMonth(hid) {
+    return sb.from('transactions')
+      .select('kind, amount, voided_at')
+      .eq('household_id', hid)
+      .eq('month_start', monthStart())
+      .is('voided_at', null)
+      .then(function (r) { if (r.error) throw r.error; return r.data || []; });
+  }
+  function loadClosed(hid) {
+    return sb.from('month_closes').select('month_start').eq('household_id', hid).eq('month_start', monthStart())
+      .then(function (r) { if (r.error) throw r.error; return (r.data || []).length > 0; });
+  }
+  function loadCategories(hid) {
+    return sb.from('categories').select('key, label, section, default_amount, sort_order')
+      .eq('household_id', hid).order('sort_order', { ascending: true })
+      .then(function (r) { if (r.error) throw r.error; return r.data || []; });
+  }
+
+  function renderLines(cats) {
+    var html = '';
+    SECTION_ORDER.forEach(function (sec) {
+      var items = cats.filter(function (c) { return c.section === sec; });
+      if (!items.length) return;
+      html += '<div class="sec-title">' + esc(SECTION_LABEL[sec]) + '</div>';
+      items.forEach(function (c) {
+        html += '<div class="row"><span class="lbl">' + esc(c.label) + '</span><span class="amt">' + money(c.default_amount) + '</span></div>';
+      });
+    });
+    $('lines').innerHTML = html || '<div class="note">No budget lines found.</div>';
+  }
+
+  function renderApp() {
+    var m = state.member, isAdmin = m.role === 'admin';
+    var hname = (m.households && m.households.name) || 'Budget Tracker';
+    $('app-household').textContent = hname;
+    $('app-who').textContent = 'Signed in as ' + m.display_name;
+    var badge = $('app-role');
+    badge.textContent = isAdmin ? 'Admin' : 'Member';
+    badge.className = 'badge' + (isAdmin ? '' : ' member');
+    $('admin-card').classList.toggle('hidden', !isAdmin);
+    $('member-card').classList.toggle('hidden', isAdmin);
+    $('month-title').textContent = monthName();
+    show('v-app');
+
+    var hid = m.household_id;
+    Promise.all([loadBalance(hid), loadMonth(hid), loadClosed(hid), loadCategories(hid)])
+      .then(function (res) {
+        var bal = res[0], txs = res[1], closed = res[2], cats = res[3];
+        var b = $('bal');
+        b.textContent = money(bal);
+        b.className = 'big' + (bal < 0 ? ' neg' : (bal > 0 ? ' pos' : ''));
+
+        var inc = 0, spent = 0;
+        txs.forEach(function (t) {
+          var a = Number(t.amount) || 0;
+          if (t.kind === 'income') inc += a;
+          else if (t.kind === 'expense' || t.kind === 'goal' || t.kind === 'trip') spent += a;
+        });
+        $('m-income').textContent = money(inc);
+        $('m-spent').textContent = money(spent);
+        $('m-count').textContent = String(txs.length);
+        $('m-file').textContent = closed ? 'This month has been filed.' : 'This month is open and has not been filed yet.';
+        renderLines(cats);
+      })
+      .catch(function (e) { showErr('app-err', 'Could not load your budget: ' + (e.message || e)); });
+  }
+
+  function route(session) {
+    if (!session) { show('v-login'); return; }
+    state.user = session.user;
+    show('v-loading');
+    loadMember().then(function (member) {
+      if (!member) {
+        $('denied-msg').textContent = 'You are signed in as ' + (state.user.email || 'this account') +
+          ', but it is not part of the household. Ask the family administrator to add this email, or sign in with a different account.';
+        show('v-denied');
+        return;
+      }
+      state.member = member;
+      renderApp();
+    }).catch(function (e) {
+      show('v-login');
+      showErr('login-err', 'Could not check your access: ' + (e.message || e));
+    });
+  }
+
+  $('btn-google').addEventListener('click', signIn);
+  $('btn-out').addEventListener('click', signOut);
+  $('btn-denied-out').addEventListener('click', signOut);
+  $('ver-login').textContent = VERSION;
+  $('ver-app').textContent = VERSION;
+
+  // Single entry point: the session fires once on load and again after the Google redirect
+  var routed = false;
+  sb.auth.onAuthStateChange(function (event, session) {
+    if (event === 'SIGNED_OUT') { show('v-login'); return; }
+    if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
+      if (routed && state.user && session && session.user && session.user.id === state.user.id) return;
+      routed = true;
+      route(session);
+    }
+  });
+})();
+</script>
+</body>
+</html>
