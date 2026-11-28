@@ -1,10 +1,13 @@
 <!doctype html>
 <!--
   BUDGET TRACKER (Sophia's Budget) - v2.0-LEDGER
-  CURRENT VERSION: v2.0-LEDGER, Build B (stage 2: core budget)
+  CURRENT VERSION: v2.0-LEDGER, Build C (stage 3: oversight)
   The same label shows at the bottom of every screen ("Current version: ...").
 
   VERSION HISTORY (newest first)
+  Build C  stage 3  Oversight: Activity tab (every change, who and when), Requests (members ask,
+                    admins approve or decline), Admin tab (balance adjustments, reopen a filed month,
+                    trip cap, access list), recovery-plan card when the balance is below zero.
   Build B  stage 2  Core budget: entries with date confirm, undo (never delete), planned expenses,
                     goals and trip fund, filing a month, filed-months list, set-budget limits.
   Build A  stage 1  Google sign-in, role detection (admin / member), running balance, budget lines.
@@ -40,8 +43,9 @@
   .badge { font-size: 11px; font-weight: bold; letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 20px; background: var(--gold); color: var(--navy); white-space: nowrap; }
   .badge.member { background: rgba(255,255,255,.18); color: #fff; }
   .hdr-btn { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
-  .tabs { background: var(--navy); display: grid; grid-template-columns: repeat(3, 1fr); position: sticky; top: 0; z-index: 5; }
-  .tab-btn { padding: 11px 6px; text-align: center; font-size: 14px; color: rgba(255,255,255,.55); cursor: pointer; border: none; background: none; border-bottom: 3px solid transparent; }
+  .tabs { background: var(--navy); display: grid; grid-template-columns: repeat(5, 1fr); position: sticky; top: 0; z-index: 5; }
+  .chip.no { background: #F6E3E3; color: var(--danger); }
+  .tab-btn { padding: 11px 2px; text-align: center; font-size: 12.5px; color: rgba(255,255,255,.55); cursor: pointer; border: none; background: none; border-bottom: 3px solid transparent; }
   .tab-btn.on { color: #fff; border-bottom-color: var(--gold); font-weight: bold; }
 
   /* layout */
@@ -150,6 +154,8 @@
     <button class="tab-btn on" data-tab="budget">Budget</button>
     <button class="tab-btn" data-tab="goals">Goals</button>
     <button class="tab-btn" data-tab="months">Months</button>
+    <button class="tab-btn" data-tab="activity">Activity</button>
+    <button class="tab-btn" data-tab="admin">Admin</button>
   </div>
   <div class="wrap">
     <div id="app-err" class="err hidden"></div>
@@ -163,7 +169,7 @@
 (function () {
   'use strict';
 
-  var VERSION = 'v2.0-LEDGER, Build B (stage 2: core budget)';
+  var VERSION = 'v2.0-LEDGER, Build C (stage 3: oversight)';
   var SUPABASE_URL = 'https://cawhsptfydopvcdbvfvn.supabase.co';
   // Publishable key: safe in a public page. Data is protected by database rules, not by hiding this.
   var SUPABASE_KEY = 'sb_publishable_orpqCVq_WwcNJg4iZKGeug_TSQ3l_P9';
@@ -191,7 +197,9 @@
       editDef: null,       // category key being edited
       voidId: null,        // entry awaiting undo confirm
       confirmFile: false,
-      goalForm: false, editGoal: null, archiveGoal: null, tripForm: null
+      goalForm: false, editGoal: null, archiveGoal: null, tripForm: null,
+      audit: [], auditN: 40, adjs: [], reqs: [], reqType: 'set_default',
+      apprId: null, apprAct: null, adjDraft: null, reopenMs: null
     };
   }
   S = freshState();
@@ -289,7 +297,13 @@
       sb.from('month_closes').select('month_start, snapshot, memo, closed_at, closed_by').eq('household_id', hid).order('month_start', { ascending: false }).then(ck),
       sb.from('goals').select('id, name, target, deadline, created_by').eq('household_id', hid).is('archived_at', null).order('created_at', { ascending: true }).then(ck),
       sb.from('planned_expenses').select('id, category_key, description, amount, planned_for, status').eq('household_id', hid).eq('status', 'pending').order('created_at', { ascending: true }).then(ck),
-      sb.from('settings').select('key, value').eq('household_id', hid).then(ck)
+      sb.from('settings').select('key, value').eq('household_id', hid).then(ck),
+      sb.from('audit_log').select('id, actor, action, table_name, row_ref, old_row, new_row, at').eq('household_id', hid)
+        .order('at', { ascending: false }).limit(300).then(ck),
+      sb.from('transactions').select(TX_COLS).eq('household_id', hid).eq('kind', 'adjustment')
+        .order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(200).then(ck),
+      sb.from('approval_requests').select('id, requested_by, summary, action, status, decided_by, decided_at, created_at').eq('household_id', hid)
+        .order('created_at', { ascending: false }).limit(100).then(ck)
     ]).then(function (r) {
       S.balance = r[0]; S.cats = r[1];
       S.members = {}; r[2].forEach(function (m) { S.members[m.user_id] = m.display_name; });
@@ -297,6 +311,7 @@
       S.closes = {}; r[6].forEach(function (c) { S.closes[c.month_start] = c; });
       S.goals = r[7]; S.planned = r[8];
       S.settings = {}; r[9].forEach(function (s) { S.settings[s.key] = s.value; });
+      S.audit = r[10]; S.adjs = r[11]; S.reqs = r[12];
       S.loaded = true;
     });
   }
@@ -456,6 +471,7 @@
     h += '<div class="card"><h2>Running balance</h2><div class="big ' + (S.balance < 0 ? 'neg' : (S.balance > 0 ? 'pos' : '')) + '">' + money(S.balance) + '</div>' +
       '<div class="note">Carried forward from every filed month, plus administrator adjustments. The database calculates it; it cannot be typed over.</div></div>';
 
+    h += recoveryCard();
     h += '<div class="card"><h2>' + (filed ? 'Filed summary' : 'Left this month so far') + '</h2><div class="big ' + (rem < 0 ? 'neg' : 'pos') + '">' + money(rem) + '</div>';
     var s = snap || { income: ctx.income, fixed: ctx.fixed, variable: ctx.variable, charity: ctx.charity, optional: ctx.optional, goals: ctx.goals, savings: ctx.buffer, total: ctx.total };
     h += '<div style="margin-top:8px">' +
@@ -622,6 +638,183 @@
     return h;
   }
 
+  // ---------- stage 3: recovery plan, activity, requests, admin ----------
+  function when(ts) {
+    return new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  function catLabel(k) { var c = catByKey(k); return c ? c.label : (k || ''); }
+  function goalName(id) { for (var i = 0; i < S.goals.length; i++) if (S.goals[i].id === id) return S.goals[i].name; return 'a goal'; }
+
+  function recoveryCard() {
+    if (S.balance >= 0) return '';
+    var keys = Object.keys(S.closes).sort().reverse().slice(0, 3);
+    var h = '<div class="card"><h2>Recovery plan</h2><div class="note" style="margin-top:0">The running balance is ' + money(-S.balance) + ' below zero.</div>';
+    if (!keys.length) {
+      h += '<div class="note">File a month and this will show how long it could take to get back to zero.</div>';
+    } else {
+      var sum = 0; keys.forEach(function (k) { sum += Number(S.closes[k].snapshot.remaining); });
+      var avg = r2(sum / keys.length);
+      if (avg > 0) {
+        var mo = Math.ceil(-S.balance / avg);
+        h += '<div class="note">Over the last ' + keys.length + ' filed month' + (keys.length > 1 ? 's' : '') + ' the leftover averaged ' + money(avg) +
+          ' a month. At that pace the balance returns to zero in about ' + mo + ' month' + (mo === 1 ? '' : 's') + '.</div>';
+      } else {
+        h += '<div class="note">Recent months have not left a surplus, so the balance would not recover at the current pace. Trimming optional lines or adding income would change that.</div>';
+      }
+    }
+    return h + '<div class="note">This is a projection to plan with, not a judgment.</div></div>';
+  }
+
+  function describeEvent(a) {
+    var n = a.new_row || {}, o = a.old_row || {}, name = who(a.actor), t = a.table_name, op = a.action;
+    var snapLabel = ((n.snapshot || o.snapshot || {}).label) || a.row_ref || '';
+    if (t === 'transactions') {
+      if (op === 'INSERT') {
+        if (n.kind === 'expense') return name + ' spent ' + money(n.amount) + ' on ' + catLabel(n.category_key) + ' (' + shortDate(n.occurred_on) + ')';
+        if (n.kind === 'income') return name + ' logged ' + money(n.amount) + ' of income: ' + catLabel(n.category_key);
+        if (n.kind === 'goal') return name + ' set aside ' + money(n.amount) + ' for ' + goalName(n.goal_id);
+        if (n.kind === 'trip') return name + ' added a ' + money(n.amount) + ' trip expense' + (n.note ? ': ' + n.note : '');
+        if (n.kind === 'adjustment') return name + ' made a balance adjustment of ' + money(n.amount) + (n.note ? ': ' + n.note : '');
+      }
+      if (op === 'UPDATE' && n.voided_at && !o.voided_at) {
+        return name + ' undid a ' + money(n.amount) + ' ' + (n.kind === 'expense' ? 'expense' : n.kind) + (n.void_reason ? ' (' + n.void_reason + ')' : '');
+      }
+    }
+    if (t === 'categories') {
+      if (op === 'UPDATE') {
+        if (Number(o.default_amount) !== Number(n.default_amount)) return name + ' changed ' + (n.label || n.key) + ' from ' + money(o.default_amount) + ' to ' + money(n.default_amount);
+        return name + ' edited ' + (n.label || n.key);
+      }
+      return name + ' ' + (op === 'INSERT' ? 'added' : 'removed') + ' the budget line ' + ((op === 'INSERT' ? n : o).label || '');
+    }
+    if (t === 'goals') {
+      if (op === 'INSERT') return name + ' created the goal "' + n.name + '" (' + money(n.target) + ')';
+      if (op === 'UPDATE' && n.archived_at && !o.archived_at) return name + ' archived the goal "' + n.name + '"';
+      if (op === 'UPDATE' && Number(o.target) !== Number(n.target)) return name + ' changed the target of "' + n.name + '" from ' + money(o.target) + ' to ' + money(n.target);
+    }
+    if (t === 'planned_expenses') {
+      if (op === 'INSERT') return name + ' planned ' + money(n.amount) + ' for ' + catLabel(n.category_key) + ': ' + n.description;
+      if (op === 'UPDATE' && n.status !== o.status) return name + ' ' + (n.status === 'confirmed' ? 'confirmed' : 'removed') + ' a planned expense: ' + n.description;
+    }
+    if (t === 'month_closes') {
+      if (op === 'INSERT') return name + ' filed ' + snapLabel;
+      if (op === 'UPDATE') return name + ' re-filed ' + snapLabel;
+      if (op === 'DELETE') return name + ' reopened ' + snapLabel;
+    }
+    if (t === 'settings') {
+      var nm = (n.key || o.key) === 'trip_cap' ? 'the yearly trip cap' : (n.key || o.key);
+      if (op === 'UPDATE') return name + ' changed ' + nm + ' from ' + money(o.value) + ' to ' + money(n.value);
+      return name + ' set ' + nm;
+    }
+    if (t === 'household_members') return name + ' changed household access';
+    if (t === 'approval_requests') {
+      if (op === 'INSERT') return name + ' sent a request: ' + n.summary;
+      if (op === 'UPDATE' && n.status !== o.status) return name + ' ' + (n.status === 'approved' ? 'approved' : 'declined') + ' a request: ' + n.summary;
+    }
+    return name + ' changed ' + t;
+  }
+
+  function renderActivity() {
+    var h = '<div class="card"><h2>Activity</h2><div class="note" style="margin-top:0">Every change to the budget, who made it and when. Nobody can edit or remove this record.</div></div><div class="card">';
+    var list = S.audit.slice(0, S.auditN);
+    if (!list.length) h += '<div class="note" style="margin-top:0">Nothing yet.</div>';
+    list.forEach(function (a) {
+      h += '<div class="row"><span class="lbl">' + esc(describeEvent(a)) + '<small style="display:block;color:var(--muted);font-size:11px;">' + esc(when(a.at)) + '</small></span></div>';
+    });
+    if (S.audit.length > S.auditN) h += '<button class="btn ghost" data-act="audit-more" style="width:100%;margin-top:10px">Show more</button>';
+    return h + '</div>';
+  }
+
+  function chipFor(st) {
+    return '<span class="chip ' + (st === 'approved' ? 'filed' : (st === 'rejected' ? 'no' : 'open')) + '">' +
+      (st === 'approved' ? 'Approved' : (st === 'rejected' ? 'Declined' : 'Waiting')) + '</span>';
+  }
+
+  function renderRequests() {
+    var t = S.reqType, h = '';
+    h += '<div class="card"><h2>Ask the administrators</h2><div class="note" style="margin-top:0">For anything beyond your day-to-day entries: changing a fixed amount, the yearly trip cap, or something else. An administrator will review it and answer here.</div>' +
+      '<select class="inp" data-sel="reqtype" style="margin-top:10px">' +
+      '<option value="set_default"' + (t === 'set_default' ? ' selected' : '') + '>Change a budget amount</option>' +
+      '<option value="trip_cap"' + (t === 'trip_cap' ? ' selected' : '') + '>Change the yearly trip cap</option>' +
+      '<option value="other"' + (t === 'other' ? ' selected' : '') + '>Something else</option></select>';
+    if (t === 'set_default') {
+      h += '<select class="inp" id="req-cat" style="margin-top:8px">';
+      S.cats.forEach(function (c) { h += '<option value="' + esc(c.key) + '">' + esc(c.label) + ' (now ' + money(c.default_amount) + ')</option>'; });
+      h += '</select><input class="inp" id="req-amt" type="number" inputmode="decimal" step="1" min="0" placeholder="New monthly amount $" style="margin-top:8px">';
+    }
+    if (t === 'trip_cap') h += '<input class="inp" id="req-amt" type="number" inputmode="decimal" step="1" min="0" placeholder="New yearly cap $" style="margin-top:8px">';
+    h += '<textarea class="inp" id="req-why" rows="3" maxlength="300" placeholder="' + (t === 'other' ? 'What would you like?' : 'Why? (a short note helps)') + '" style="margin-top:8px;resize:vertical"></textarea>' +
+      '<button class="btn" data-act="req-send" style="width:100%;margin-top:10px">Send request</button></div>';
+
+    var mine = S.reqs.filter(function (r) { return r.requested_by === S.user.id; });
+    h += '<div class="card"><h2>Your requests</h2>';
+    if (!mine.length) h += '<div class="note" style="margin-top:0">No requests yet.</div>';
+    mine.forEach(function (r) {
+      h += '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(r.summary) + '</span>' + chipFor(r.status) + '</div>' +
+        '<div class="dd-sub">Sent ' + esc(when(r.created_at)) + (r.decided_at ? ' · decided ' + esc(when(r.decided_at)) + ' by ' + esc(who(r.decided_by)) : '') + '</div></div>';
+    });
+    return h + '</div>';
+  }
+
+  function renderAdmin() {
+    var h = '', pend = S.reqs.filter(function (r) { return r.status === 'pending'; });
+    h += '<div class="card"><h2>Requests waiting (' + pend.length + ')</h2>';
+    if (!pend.length) h += '<div class="note" style="margin-top:0">Nothing waiting.</div>';
+    pend.forEach(function (r) {
+      h += '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(r.summary) + '</span></div><div class="dd-sub">' + esc(who(r.requested_by)) + ' · ' + esc(when(r.created_at)) + '</div>';
+      if (S.apprId === r.id) {
+        var ap = S.apprAct === 'approve';
+        h += '<div class="inline"><div class="q">' + (ap ? 'Approve and apply this change?' : 'Decline this request?') + '</div><div class="fr"><button class="btn ' + (ap ? 'ok' : 'danger') + '" data-act="appr-yes" data-id="' + esc(r.id) + '">Yes</button><button class="btn ghost" data-act="appr-no">Cancel</button></div></div>';
+      } else {
+        h += '<div class="dd-act"><button class="sbtn" data-act="appr-ask" data-id="' + esc(r.id) + '" data-key="approve">Approve</button><button class="sbtn danger" data-act="appr-ask" data-id="' + esc(r.id) + '" data-key="reject">Decline</button></div>';
+      }
+      h += '</div>';
+    });
+    var done = S.reqs.filter(function (r) { return r.status !== 'pending'; }).slice(0, 5);
+    if (done.length) {
+      h += '<div class="sec-title">Recently decided</div>';
+      done.forEach(function (r) { h += '<div class="row"><span class="lbl">' + esc(r.summary) + '</span>' + chipFor(r.status) + '</div>'; });
+    }
+    h += '</div>';
+
+    // balance adjustment
+    h += '<div class="card"><h2>Balance adjustment</h2><div class="note" style="margin-top:0">Adds a permanent line to the running balance. Use a negative number to subtract. A note is required, and it appears in the activity log.</div>';
+    if (S.adjDraft) {
+      h += '<div class="inline"><div class="q">Add an adjustment of <b>' + money(S.adjDraft.amount) + '</b> to the running balance?<br>' + esc(S.adjDraft.note) + '</div><div class="fr"><button class="btn ok" data-act="adj-yes">Confirm</button><button class="btn ghost" data-act="adj-no">Cancel</button></div></div>';
+    } else {
+      h += '<input class="inp" id="adj-amt" type="number" inputmode="decimal" step="0.01" placeholder="Amount $ (negative to subtract)" style="margin-top:10px">' +
+        '<input class="inp" id="adj-note" placeholder="Note (required)" maxlength="120" style="margin-top:8px">' +
+        '<button class="btn" data-act="adj-ask" style="width:100%;margin-top:10px">Review adjustment</button>';
+    }
+    h += '<div class="sec-title">Adjustments on record</div>' + entryLog(S.adjs) + '</div>';
+
+    // reopen a filed month
+    var keys = Object.keys(S.closes).sort().reverse();
+    h += '<div class="card"><h2>Filed months</h2><div class="note" style="margin-top:0">Reopening a filed month lets entries be added and changed again, and removes its leftover from the running balance until it is filed again. The reopening is recorded in the activity log.</div>';
+    if (!keys.length) h += '<div class="note">None filed yet.</div>';
+    keys.forEach(function (k) {
+      var c = S.closes[k];
+      h += '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(c.snapshot.label || k) + '</span><span class="rem ' + (Number(c.snapshot.remaining) < 0 ? 'neg' : 'pos') + '">' + money(c.snapshot.remaining) + '</span></div>';
+      if (S.reopenMs === k) {
+        h += '<div class="inline"><div class="q">Reopen ' + esc(c.snapshot.label || k) + '?</div><div class="fr"><button class="btn danger" data-act="reopen-yes" data-key="' + esc(k) + '">Reopen it</button><button class="btn ghost" data-act="reopen-no">Cancel</button></div></div>';
+      } else {
+        h += '<div class="dd-act"><button class="sbtn" data-act="reopen-ask" data-key="' + esc(k) + '">Reopen</button></div>';
+      }
+      h += '</div>';
+    });
+    h += '</div>';
+
+    // trip cap
+    h += '<div class="card"><h2>Yearly trip cap</h2><div class="note" style="margin-top:0">Only administrators can change this. Your mother can ask for a change from her Requests tab.</div>' +
+      '<div class="dd-ctl"><input class="inp" id="cap-amt" type="number" inputmode="decimal" step="1" min="0" value="' + esc(Number(S.settings.trip_cap) || 0) + '"><button class="btn" data-act="cap-save">Save</button></div></div>';
+
+    // access
+    h += '<div class="card"><h2>Who has access</h2>';
+    Object.keys(S.members).forEach(function (uid) { h += '<div class="row"><span class="lbl">' + esc(S.members[uid]) + '</span><span class="amt">' + (uid === S.user.id ? 'You' : '') + '</span></div>'; });
+    h += '<div class="note">Roles are set in the database. Administrators can read the assistant chat history; members cannot read each other\'s.</div></div>';
+    return h;
+  }
+
   function render() {
     var m = S.member;
     $('app-household').textContent = (m.households && m.households.name) || 'Budget Tracker';
@@ -632,8 +825,12 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (b) {
       b.classList.toggle('on', b.getAttribute('data-tab') === S.tab);
     });
+    var pc = S.reqs.filter(function (r) { return r.status === 'pending'; }).length;
+    document.querySelector('.tab-btn[data-tab="admin"]').textContent =
+      S.isAdmin ? 'Admin' + (pc ? ' (' + pc + ')' : '') : 'Requests';
     var y = window.scrollY;
-    $('app-body').innerHTML = S.tab === 'goals' ? renderGoals() : (S.tab === 'months' ? renderMonths() : renderBudget());
+    var views = { goals: renderGoals, months: renderMonths, activity: renderActivity, admin: (S.isAdmin ? renderAdmin : renderRequests), budget: renderBudget };
+    $('app-body').innerHTML = (views[S.tab] || renderBudget)();
     window.scrollTo(0, y);
     show('v-app');
   }
@@ -642,6 +839,7 @@
   function resetForms() {
     S.draft = null; S.planForm = null; S.editDef = null; S.voidId = null; S.confirmFile = false;
     S.goalForm = false; S.editGoal = null; S.archiveGoal = null; S.tripForm = null;
+    S.apprId = null; S.apprAct = null; S.adjDraft = null; S.reopenMs = null;
   }
   function run(fn, okMsg) {
     if (S.busy) return;
@@ -797,6 +995,90 @@
         }, 'Goal archived');
         return;
 
+      case 'audit-more': S.auditN += 50; render(); return;
+
+      case 'req-send': {
+        var rt = S.reqType, why = val('req-why').trim(), ramt = null, summary, action;
+        if (rt !== 'other') {
+          ramt = parseFloat(val('req-amt'));
+          if (!isFinite(ramt) || ramt < 0) { showErr('app-err', 'Enter the new amount (zero or more).'); window.scrollTo(0, 0); return; }
+          ramt = r2(ramt);
+        }
+        if (rt === 'set_default') {
+          var rk = val('req-cat'), rc = catByKey(rk);
+          summary = 'Change ' + rc.label + ' from ' + money(rc.default_amount) + ' to ' + money(ramt) + (why ? ': ' + why : '');
+          action = { type: 'set_default', key: rk, label: rc.label, from: Number(rc.default_amount), to: ramt, why: why };
+        } else if (rt === 'trip_cap') {
+          summary = 'Change the yearly trip cap from ' + money(S.settings.trip_cap) + ' to ' + money(ramt) + (why ? ': ' + why : '');
+          action = { type: 'trip_cap', from: Number(S.settings.trip_cap) || 0, to: ramt, why: why };
+        } else {
+          if (!why) { showErr('app-err', 'Tell us what you would like.'); window.scrollTo(0, 0); return; }
+          summary = why; action = { type: 'other', text: why };
+        }
+        run(function () {
+          return sb.from('approval_requests').insert({ household_id: S.hid, summary: summary, action: action })
+            .then(function (r) { if (r.error) throw r.error; }).then(refresh);
+        }, 'Request sent');
+        return;
+      }
+      case 'appr-ask': S.apprId = id; S.apprAct = key; render(); return;
+      case 'appr-no': S.apprId = null; S.apprAct = null; render(); return;
+      case 'appr-yes': {
+        var rq = S.reqs.filter(function (x) { return x.id === id; })[0]; if (!rq) return;
+        var approve = S.apprAct === 'approve', ac = rq.action || {};
+        run(function () {
+          var p = Promise.resolve();
+          if (approve && ac.type === 'set_default') {
+            p = sb.from('categories').update({ default_amount: Number(ac.to) }).eq('household_id', S.hid).eq('key', ac.key).select()
+              .then(function (r) { needRow(r, 'Could not apply that change.'); });
+          } else if (approve && ac.type === 'trip_cap') {
+            p = sb.from('settings').update({ value: Number(ac.to) }).eq('household_id', S.hid).eq('key', 'trip_cap').select()
+              .then(function (r) { needRow(r, 'Could not apply that change.'); });
+          }
+          return p.then(function () {
+            return sb.from('approval_requests').update({ status: approve ? 'approved' : 'rejected', decided_by: S.user.id, decided_at: new Date().toISOString() }).eq('id', id).select();
+          }).then(function (r) { needRow(r, 'Could not record the decision.'); })
+            .then(function () { S.apprId = null; S.apprAct = null; return refresh(); });
+        }, approve ? 'Approved' : 'Declined');
+        return;
+      }
+
+      case 'adj-ask': {
+        var av = parseFloat(val('adj-amt')), an = val('adj-note').trim();
+        if (!isFinite(av) || av === 0 || Math.abs(av) > 10000000) { showErr('app-err', 'Enter a non-zero amount.'); return; }
+        if (!an) { showErr('app-err', 'A note is required so the record explains the adjustment.'); return; }
+        clearErr(); S.adjDraft = { amount: r2(av), note: an }; render(); return;
+      }
+      case 'adj-no': S.adjDraft = null; render(); return;
+      case 'adj-yes': {
+        var ad = S.adjDraft;
+        run(function () {
+          return insertTx({ kind: 'adjustment', amount: ad.amount, occurred_on: ymd(new Date()), note: ad.note })
+            .then(function () { S.adjDraft = null; return refresh(); });
+        }, 'Adjustment added');
+        return;
+      }
+
+      case 'reopen-ask': S.reopenMs = key; render(); return;
+      case 'reopen-no': S.reopenMs = null; render(); return;
+      case 'reopen-yes':
+        run(function () {
+          return sb.from('month_closes').delete().eq('household_id', S.hid).eq('month_start', key).select()
+            .then(function (r) { needRow(r, 'Could not reopen that month.'); })
+            .then(function () { S.reopenMs = null; return refresh(); });
+        }, 'Month reopened');
+        return;
+
+      case 'cap-save': {
+        var cv = parseFloat(val('cap-amt'));
+        if (!isFinite(cv) || cv < 0) { showErr('app-err', 'Enter the cap as a number, zero or more.'); return; }
+        run(function () {
+          return sb.from('settings').update({ value: r2(cv) }).eq('household_id', S.hid).eq('key', 'trip_cap').select()
+            .then(function (r) { needRow(r, 'That change was not allowed.'); }).then(refresh);
+        }, 'Trip cap updated');
+        return;
+      }
+
       case 'trip-open': resetForms(); S.tripForm = true; render(); return;
       case 'trip-cancel': S.tripForm = null; render(); return;
       case 'trip-save': {
@@ -840,6 +1122,10 @@
   $('btn-out').addEventListener('click', signOut);
   $('btn-denied-out').addEventListener('click', signOut);
   $('app-body').addEventListener('click', onClick);
+  $('app-body').addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (t && t.getAttribute && t.getAttribute('data-sel') === 'reqtype') { S.reqType = t.value; render(); }
+  });
   Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (b) {
     b.addEventListener('click', function () { resetForms(); S.tab = b.getAttribute('data-tab'); if (S.loaded) { render(); window.scrollTo(0, 0); } });
   });
