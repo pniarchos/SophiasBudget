@@ -1,10 +1,16 @@
 <!doctype html>
 <!--
   BUDGET TRACKER (Sophia's Budget) - v2.0-LEDGER
-  CURRENT VERSION: v2.0-LEDGER, Build E (stage 5: migration)
+  CURRENT VERSION: v2.0-LEDGER, Build F (refinements: safety buffer, bars, planned impact)
   The same label shows at the bottom of every screen ("Current version: ...").
 
   VERSION HISTORY (newest first)
+  Build F  refine   Safety buffer is a margin, not a charge: leftover = income minus spending, and the buffer turns a
+                    month amber before it turns red. Spending bars (green under 75%, yellow 75 to 99%, red at 100%+)
+                    on every budget line and a month bar. Planned expenses now reduce what a line shows as left,
+                    and undoing an entry made from a plan puts the plan back. Recovery plan collapses. New lines:
+                    Misc. income, Trust deposit, Water, Heating oil, Tolls (split from Gas); cable and cell
+                    bundled; MSI removed. Requires build_f.sql to be run first.
   Build E  stage 5  Migration: Admin tab > "Import from the old app". Loads the backup file made by backup.html
                     (from Sophia's phone), shows what was found, runs a test that saves nothing, then imports
                     everything in one all-or-nothing step: filed months as recorded, goals, planned expenses,
@@ -110,6 +116,16 @@
   .bar { height: 8px; background: var(--bg); border-radius: 6px; overflow: hidden; margin: 8px 0 4px; }
   .bar > i { display: block; height: 100%; background: var(--gold); }
   .bar.over > i { background: var(--danger); }
+  .bar.seg { display: flex; height: 10px; }
+  .bar.seg > i { height: 100%; flex: none; }
+  .bar.seg.big { height: 14px; margin-top: 10px; }
+  .bar .g { background: var(--success); } .bar .y { background: #D9A520; } .bar .r { background: #B5362E; }
+  .bar .plan { background: repeating-linear-gradient(45deg, #E3CE92, #E3CE92 4px, #F4EAD0 4px, #F4EAD0 8px); }
+  .stat.g { color: var(--success); } .stat.y { color: var(--warning); } .stat.r { color: var(--danger); }
+  .rec-head { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: none; border: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .rec-head h2 { margin: 0; }
+  .rec-head .sum { font-size: 13px; color: var(--muted); flex: 1; text-align: right; }
+  .rec-head .chev { color: var(--muted); font-size: 14px; }
 
   /* login + misc */
   .login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px 22px; text-align: center; }
@@ -223,17 +239,17 @@
 (function () {
   'use strict';
 
-  var VERSION = 'v2.0-LEDGER, Build E (stage 5: migration)';
+  var VERSION = 'v2.0-LEDGER, Build F (refinements)';
   var SUPABASE_URL = 'https://cawhsptfydopvcdbvfvn.supabase.co';
   // Publishable key: safe in a public page. Data is protected by database rules, not by hiding this.
   var SUPABASE_KEY = 'sb_publishable_orpqCVq_WwcNJg4iZKGeug_TSQ3l_P9';
 
   var SECTION_LABEL = {
     income_fixed: 'Fixed income', income_irregular: 'Other income', fixed: 'Fixed expenses',
-    variable: 'Variable essentials', charity: 'Charitable giving', optional: 'Optional and occasional', buffer: 'Savings buffer'
+    variable: 'Variable essentials', charity: 'Charitable giving', optional: 'Optional and occasional', buffer: 'Safety buffer'
   };
   var DRAWDOWN = ['variable', 'charity', 'optional'];
-  var TX_COLS = 'id, kind, category_key, goal_id, amount, occurred_on, month_start, note, created_by, created_at, voided_at, voided_by, void_reason';
+  var TX_COLS = 'id, kind, category_key, goal_id, amount, occurred_on, month_start, note, created_by, created_at, voided_at, voided_by, void_reason, planned_id';
 
   var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }
@@ -244,7 +260,7 @@
     return {
       user: null, member: null, hid: null, isAdmin: false, loaded: false, busy: false,
       members: {}, cats: [], txs: [], goalTx: [], tripTx: [], closes: {}, goals: [], planned: [], settings: {}, balance: 0,
-      tab: 'budget', ym: thisYm(),
+      tab: 'budget', ym: thisYm(), recOpen: false,
       open: {},            // expanded entry logs
       draft: null,         // {key, amount}: add-entry confirm row
       planForm: null,      // {key}
@@ -399,10 +415,22 @@
     var secSpent = { variable: 0, charity: 0, optional: 0 };
     Object.keys(spentBy).forEach(function (k) { var c = catByKey(k); if (c && secSpent[c.section] != null) secSpent[c.section] += spentBy[k]; });
     var bufCat = catByKey('buffer'); var buf = bufCat ? Number(bufCat.default_amount) : 100;
-    var total = r2(fixed + secSpent.variable + secSpent.charity + secSpent.optional + goals + buf);
+    var total = r2(fixed + secSpent.variable + secSpent.charity + secSpent.optional + goals);   // the safety buffer is a margin, not charged
     return { income: income, incFixed: incFixed, stew: stew, fixed: r2(fixed), spentBy: spentBy, incBy: incBy,
       variable: r2(secSpent.variable), charity: r2(secSpent.charity), optional: r2(secSpent.optional),
       goals: r2(goals), buffer: buf, total: total, remaining: r2(income - total) };
+  }
+  // status of a spend against a budget: g under 75%, y 75 to 99%, r at 100% or more
+  function spendStatus(spent, budget) {
+    if (budget <= 0) return spent > 0 ? 'r' : 'g';
+    var f = spent / budget;
+    return f >= 1 ? 'r' : (f >= 0.75 ? 'y' : 'g');
+  }
+  function segBar(spent, budget, plan, big) {
+    var sp = budget > 0 ? Math.min(100, spent / budget * 100) : (spent > 0 ? 100 : 0);
+    var pl = budget > 0 ? Math.max(0, Math.min(100 - sp, plan / budget * 100)) : 0;
+    return '<div class="bar seg' + (big ? ' big' : '') + '"><i class="' + spendStatus(spent, budget) + '" style="width:' + sp.toFixed(1) + '%"></i>' +
+      (pl > 0 ? '<i class="plan" style="width:' + pl.toFixed(1) + '%"></i>' : '') + '</div>';
   }
   function plannedBy(ym) {
     var cur = thisYm(), out = {};
@@ -471,11 +499,14 @@
 
   function ddRow(c, ctx, ym, write) {
     var spent = ctx.spentBy[c.key] || 0, plan = ctx.plan[c.key] || 0;
-    var left = r2(Number(c.default_amount) - spent);
+    var budget = Number(c.default_amount);
+    var left = r2(budget - spent), leftAfter = r2(left - plan);
+    var shown = plan ? leftAfter : left;
     var logs = monthTxs(ym).filter(function (t) { return t.category_key === c.key && t.kind === 'expense'; });
-    var h = '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(c.label) + '</span><span class="rem ' + (left < 0 ? 'neg' : 'pos') + '">' + money(left) + ' left</span></div>' +
-      '<div class="dd-sub">Budget ' + money(c.default_amount) + ' · spent ' + money(spent) +
-      (plan ? ' · <span class="amber">planned ' + money(plan) + '</span>' : '') + '</div>';
+    var h = '<div class="dd"><div class="dd-top"><span class="lbl">' + esc(c.label) + '</span><span class="rem ' + (shown < 0 ? 'neg' : 'pos') + '">' + money(shown) + (plan ? ' after plans' : ' left') + '</span></div>' +
+      ((budget > 0 || spent > 0) ? segBar(spent, budget, plan) : '') +
+      '<div class="dd-sub">Budget ' + money(budget) + ' · spent ' + money(spent) +
+      (plan ? ' · <span class="amber">planned ' + money(plan) + '</span> · left now ' + money(left) : '') + '</div>';
 
     if (S.planForm && S.planForm.key === c.key) {
       h += '<div class="inline"><div class="q">Plan an upcoming expense for ' + esc(c.label) + '</div>' +
@@ -497,7 +528,7 @@
   }
 
   function defEditor(c) {
-    var minNote = c.section === 'buffer' ? ' The savings buffer cannot go below $100.' : '';
+    var minNote = c.section === 'buffer' ? ' The safety buffer cannot go below $100.' : '';
     return '<div class="inline"><div class="q">Monthly budget for ' + esc(c.label) + '.' + minNote + '</div>' +
       '<div class="fr"><input class="inp" id="def-amt" type="number" inputmode="decimal" step="1" min="0" value="' + esc(Number(c.default_amount)) + '"></div>' +
       '<div class="fr"><button class="btn" data-act="def-save" data-key="' + esc(c.key) + '">Save</button><button class="btn ghost" data-act="def-cancel">Cancel</button></div></div>';
@@ -536,7 +567,18 @@
 
     h += recoveryCard();
     h += '<div class="card"><h2>' + (filed ? 'Filed summary' : 'Left this month so far') + '</h2><div class="big ' + (rem < 0 ? 'neg' : 'pos') + '">' + money(rem) + '</div>';
-    var s = snap || { income: ctx.income, fixed: ctx.fixed, variable: ctx.variable, charity: ctx.charity, optional: ctx.optional, goals: ctx.goals, savings: ctx.buffer, total: ctx.total };
+    var s = snap || { income: ctx.income, fixed: ctx.fixed, variable: ctx.variable, charity: ctx.charity, optional: ctx.optional, goals: ctx.goals, savings: 0, buffer: ctx.buffer, total: ctx.total };
+    var bufAmt = Number(s.buffer != null ? s.buffer : ctx.buffer);
+    var spentTotal = Number(s.total) - Number(s.savings || 0);   // old-rule months had the buffer inside their total
+    var effLeft = Number(s.income) - spentTotal;
+    var mstat = effLeft < 0 ? 'r' : (effLeft < bufAmt ? 'y' : 'g');
+    var planSum = 0; Object.keys(ctx.plan).forEach(function (k) { planSum += ctx.plan[k]; });
+    planSum = r2(planSum);
+    h += segBar(spentTotal, Number(s.income), 0, true) +
+      '<div class="note stat ' + mstat + '" style="margin-top:4px">' +
+      (mstat === 'g' ? 'On track: ' + money(effLeft) + ' left, above the ' + money(bufAmt) + ' safety buffer.' :
+       mstat === 'y' ? 'Tight: only ' + money(effLeft) + ' left, below the ' + money(bufAmt) + ' safety buffer. Hold off on optional spending.' :
+       'Over budget by ' + money(-effLeft) + '. The safety buffer is used up.') + '</div>';
     h += '<div style="margin-top:8px">' +
       '<div class="row"><span class="lbl">Income</span><span class="amt">' + money(s.income) + '</span></div>' +
       '<div class="row"><span class="lbl">Fixed expenses and stewardship</span><span class="amt">' + money(s.fixed) + '</span></div>' +
@@ -544,8 +586,10 @@
       '<div class="row"><span class="lbl">Charitable giving</span><span class="amt">' + money(s.charity) + '</span></div>' +
       '<div class="row"><span class="lbl">Optional and occasional</span><span class="amt">' + money(s.optional) + '</span></div>' +
       '<div class="row"><span class="lbl">Goal contributions</span><span class="amt">' + money(s.goals) + '</span></div>' +
-      '<div class="row"><span class="lbl">Savings buffer</span><span class="amt">' + money(s.savings) + '</span></div>' +
-      '<div class="row total"><span class="lbl">Total</span><span class="amt">' + money(s.total) + '</span></div></div></div>';
+      (Number(s.savings) > 0 ? '<div class="row"><span class="lbl">Savings buffer (charged under the old rule)</span><span class="amt">' + money(s.savings) + '</span></div>' : '') +
+      '<div class="row total"><span class="lbl">Total</span><span class="amt">' + money(s.total) + '</span></div>' +
+      (!filed && planSum > 0 ? '<div class="row"><span class="lbl amber">After planned expenses (' + money(planSum) + ')</span><span class="amt ' + (r2(rem - planSum) < 0 ? 'neg' : 'pos') + '">' + money(r2(rem - planSum)) + '</span></div>' : '') +
+      '</div></div>';
 
     // income
     h += '<div class="card"><h2>Income</h2><div class="sec-title first">Fixed</div>';
@@ -575,7 +619,8 @@
     // buffer
     var buf = catByKey('buffer');
     if (buf) {
-      h += '<div class="card"><h2>Savings buffer</h2><div class="row"><span class="lbl">Set aside each month</span><span class="amt">' + money(buf.default_amount) + '</span></div>';
+      h += '<div class="card"><h2>Safety buffer</h2><div class="row"><span class="lbl">Margin to keep each month</span><span class="amt">' + money(buf.default_amount) + '</span></div>' +
+        '<div class="note">Not spent and not charged. If what is left in a month drops below this, the month turns amber. Anything unused stays in your leftover and flows into the running balance.</div>';
       h += S.editDef === 'buffer' ? defEditor(buf) : '<div style="text-align:right;margin-top:6px"><button class="sbtn" data-act="def-edit" data-key="buffer">Set buffer</button></div>';
       h += '</div>';
     }
@@ -694,8 +739,9 @@
         '<div class="row"><span class="lbl">Giving</span><span class="amt">' + money(s.charity) + '</span></div>' +
         '<div class="row"><span class="lbl">Optional</span><span class="amt">' + money(s.optional) + '</span></div>' +
         '<div class="row"><span class="lbl">Goals</span><span class="amt">' + money(s.goals) + '</span></div>' +
-        '<div class="row"><span class="lbl">Savings buffer</span><span class="amt">' + money(s.savings) + '</span></div>' +
-        '<div class="row total"><span class="lbl">Total</span><span class="amt">' + money(s.total) + '</span></div></div>' +
+        (Number(s.savings) > 0 ? '<div class="row"><span class="lbl">Savings buffer (charged under the old rule)</span><span class="amt">' + money(s.savings) + '</span></div>' : '') +
+        '<div class="row total"><span class="lbl">Total</span><span class="amt">' + money(s.total) + '</span></div>' +
+        (s.rule && Number(s.buffer) > 0 ? '<div class="note">Safety buffer of ' + money(s.buffer) + ' was a margin and was not charged.</div>' : '') + '</div>' +
         (c.memo ? '<div class="note">' + esc(c.memo) + '</div>' : '') + '</div>';
     });
     return h;
@@ -708,24 +754,38 @@
   function catLabel(k) { var c = catByKey(k); return c ? c.label : (k || ''); }
   function goalName(id) { for (var i = 0; i < S.goals.length; i++) if (S.goals[i].id === id) return S.goals[i].name; return 'a goal'; }
 
+  // What a month leaves if every line is spent in full at today's budget (a conservative planning number)
+  function projectedLeft() {
+    var incFixed = 0; catsIn('income_fixed').forEach(function (c) { incFixed += Number(c.default_amount); });
+    var stew = Math.ceil(incFixed * 0.04 / 10) * 10, out = stew;
+    catsIn('fixed').forEach(function (c) { out += Number(c.default_amount); });
+    DRAWDOWN.forEach(function (sec) { catsIn(sec).forEach(function (c) { out += Number(c.default_amount); }); });
+    return r2(incFixed - out);
+  }
+  function monthLeftEff(snap) { return Number(snap.remaining) + (snap.rule ? 0 : Number(snap.savings || 0)); }
   function recoveryCard() {
     if (S.balance >= 0) return '';
     var keys = Object.keys(S.closes).sort().reverse().slice(0, 3);
-    var h = '<div class="card"><h2>Recovery plan</h2><div class="note" style="margin-top:0">The running balance is ' + money(-S.balance) + ' below zero.</div>';
-    if (!keys.length) {
-      h += '<div class="note">File a month and this will show how long it could take to get back to zero.</div>';
-    } else {
-      var sum = 0; keys.forEach(function (k) { sum += Number(S.closes[k].snapshot.remaining); });
-      var avg = r2(sum / keys.length);
-      if (avg > 0) {
-        var mo = Math.ceil(-S.balance / avg);
-        h += '<div class="note">Over the last ' + keys.length + ' filed month' + (keys.length > 1 ? 's' : '') + ' the leftover averaged ' + money(avg) +
-          ' a month. At that pace the balance returns to zero in about ' + mo + ' month' + (mo === 1 ? '' : 's') + '.</div>';
+    var proj = projectedLeft(), sum = 0;
+    keys.forEach(function (k) { sum += monthLeftEff(S.closes[k].snapshot); });
+    var avg = keys.length ? r2(sum / keys.length) : null;
+    var headline;
+    if (proj > 0) { var m1 = Math.ceil(-S.balance / proj); headline = 'About ' + m1 + ' month' + (m1 === 1 ? '' : 's') + ' to zero'; }
+    else if (avg !== null && avg > 0) { var m2 = Math.ceil(-S.balance / avg); headline = 'About ' + m2 + ' month' + (m2 === 1 ? '' : 's') + ' to zero'; }
+    else headline = 'Not recovering at this pace';
+    var h = '<div class="card"><button class="rec-head" data-act="rec-toggle" aria-expanded="' + (S.recOpen ? 'true' : 'false') + '"><h2>Recovery plan</h2>' +
+      '<span class="sum">' + esc(headline) + '</span><span class="chev">' + (S.recOpen ? '▴' : '▾') + '</span></button>';
+    if (S.recOpen) {
+      h += '<div class="note">The running balance is ' + money(-S.balance) + ' below zero.</div>';
+      if (proj > 0) {
+        h += '<div class="note">At today\'s budget, spending every line in full leaves about ' + money(proj) + ' a month. At that pace the balance returns to zero in about ' + Math.ceil(-S.balance / proj) + ' month' + (Math.ceil(-S.balance / proj) === 1 ? '' : 's') + '. Spending less than budget gets there sooner.</div>';
       } else {
-        h += '<div class="note">Recent months have not left a surplus, so the balance would not recover at the current pace. Trimming optional lines or adding income would change that.</div>';
+        h += '<div class="note">At today\'s budget, spending every line in full leaves ' + money(proj) + ' a month, so the balance would not recover. Trimming lines or adding income would change that.</div>';
       }
+      if (avg !== null) h += '<div class="note">For comparison, the last ' + keys.length + ' filed month' + (keys.length > 1 ? 's' : '') + ' left ' + money(avg) + ' a month on average, counted the new way, with the safety buffer not charged.</div>';
+      h += '<div class="note">This is a projection to plan with, not a judgment.</div>';
     }
-    return h + '<div class="note">This is a projection to plan with, not a judgment.</div></div>';
+    return h + '</div>';
   }
 
   function describeEvent(a) {
@@ -956,8 +1016,16 @@
       case 'void-no': S.voidId = null; render(); return;
       case 'void-yes': {
         var reason = val('void-reason').trim() || null;
+        var voidedTx = S.txs.filter(function (x) { return x.id === id; })[0];
         run(function () {
           return sb.rpc('void_entry', { p_id: id, p_reason: reason }).then(function (r) { if (r.error) throw r.error; })
+            .then(function () {
+              // an entry made from a plan puts the plan back when it is undone
+              if (voidedTx && voidedTx.planned_id) {
+                return sb.from('planned_expenses').update({ status: 'pending' }).eq('id', voidedTx.planned_id).eq('status', 'confirmed').select()
+                  .then(function () {}, function () {});
+              }
+            })
             .then(function () { S.voidId = null; return refresh(); });
         }, 'Entry undone');
         return;
@@ -969,7 +1037,7 @@
         var n = parseFloat(val('def-amt'));
         if (!isFinite(n) || n < 0) { showErr('app-err', 'Enter a number, zero or more.'); return; }
         var cat = catByKey(key);
-        if (cat.section === 'buffer' && n < 100) { showErr('app-err', 'The savings buffer cannot be set below $100.'); return; }
+        if (cat.section === 'buffer' && n < 100) { showErr('app-err', 'The safety buffer cannot be set below $100.'); return; }
         run(function () {
           return sb.from('categories').update({ default_amount: r2(n) }).eq('household_id', S.hid).eq('key', key).select()
             .then(function (r) { needRow(r, 'That change was not allowed.'); })
@@ -977,6 +1045,8 @@
         }, 'Budget updated');
         return;
       }
+
+      case 'rec-toggle': S.recOpen = !S.recOpen; render(); return;
 
       case 'plan-open': resetForms(); S.planForm = { key: key }; render(); return;
       case 'plan-cancel': S.planForm = null; render(); return;
@@ -996,7 +1066,7 @@
         if (!p) return;
         run(function () {
           var today = ymd(new Date());
-          return insertTx({ kind: 'expense', category_key: p.category_key, amount: Number(p.amount), occurred_on: today, note: p.description })
+          return insertTx({ kind: 'expense', category_key: p.category_key, amount: Number(p.amount), occurred_on: today, note: p.description, planned_id: p.id })
             .then(function () { return sb.from('planned_expenses').update({ status: 'confirmed' }).eq('id', id).select(); })
             .then(function (r) { needRow(r, 'Could not update the plan.'); })
             .then(refresh);
